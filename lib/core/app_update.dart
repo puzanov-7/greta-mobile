@@ -11,8 +11,8 @@ import 'package:flutter/foundation.dart';
 /// приложение не пускает в дашборд.
 class AppUpdate {
   /// Текущая версия приложения. Меняется при сборке.
-  static const String currentVersion = '1.0.9';
-  static const int currentBuild = 10;
+  static const String currentVersion = '2.0.0';
+  static const int currentBuild = 20;
 
   final String latestVersion;
   final int latestBuild;

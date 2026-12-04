@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'cert_pin.dart';
+import 'device_id.dart';
 import 'secure_http.dart';
 
 /// Ошибка API с HTTP-кодом и текстом от сервера.
@@ -77,8 +78,11 @@ class Api {
     return _decode(r);
   }
 
-  Future<dynamic> post(String path, [Map<String, dynamic>? body]) async {
-    final r = await SecureHttp.post(path, headers: _headers(),
+  Future<dynamic> post(String path,
+      {Map<String, dynamic>? body, Map<String, String>? extraHeaders}) async {
+    final h = _headers();
+    if (extraHeaders != null) h.addAll(extraHeaders);
+    final r = await SecureHttp.post(path, headers: h,
         body: jsonEncode(body ?? {}));
     return _decode(r);
   }
@@ -86,7 +90,7 @@ class Api {
   // ── Авторизация ────────────────────────────────────────────────
   Future<Map<String, dynamic>> register(
       String email, String password, String device) async {
-    final r = await post('/api/mobile/register', {
+    final r = await post('/api/mobile/register', body: {
       'email': email,
       'password': password,
       'device': device,
@@ -95,11 +99,38 @@ class Api {
     return Map<String, dynamic>.from(r as Map);
   }
 
-  /// Гостевой вход — без регистрации. Токен выдаётся сервером.
+  /// Гостевой вход — привязка к устройству.
+  ///
+  /// Клиент присылает device_hash = SHA-256(android_id|package|salt).
+  /// Сервер по нему выдаёт/находит guestNNNNNNN и HMAC-пин.
   Future<Map<String, dynamic>> guest(String device) async {
-    final r = await post('/api/mobile/guest', {'device': device});
+    final dh = await DeviceId.hash();
+    final model = await DeviceId.model();
+    final prefs = await SharedPreferences.getInstance();
+    final oldPin = prefs.getString('greta_guest_pin');
+
+    final r = await post('/api/mobile/guest', body: {
+      'device_hash': dh,
+      'device': device,
+      'model': model,
+    }, extraHeaders: oldPin != null ? {'X-Guest-Pin': oldPin} : null);
+
     await _saveToken(r['token'] as String?);
+    final pin = r['pin'];
+    if (pin is String && pin.isNotEmpty) {
+      await prefs.setString('greta_guest_pin', pin);
+    }
+    final gname = r['guest_name'];
+    if (gname is String && gname.isNotEmpty) {
+      await prefs.setString('greta_guest_name', gname);
+    }
     return Map<String, dynamic>.from(r as Map);
+  }
+
+  /// Номер гостя (guest1197403) — для отображения в профиле.
+  Future<String?> guestName() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('greta_guest_name');
   }
 
   /// Проверка версии для автообновления.
@@ -115,7 +146,7 @@ class Api {
 
   Future<Map<String, dynamic>> login(
       String email, String password, String device) async {
-    final r = await post('/api/mobile/login', {
+    final r = await post('/api/mobile/login', body: {
       'email': email,
       'password': password,
       'device': device,
@@ -160,4 +191,38 @@ class Api {
   Future<Map<String, dynamic>> market(String symbol) async =>
       Map<String, dynamic>.from(
           await get('/api/mobile/market/$symbol') as Map);
+
+  /// График цены: свечи + прогноз.
+  Future<Map<String, dynamic>> chart(String symbol) async =>
+      Map<String, dynamic>.from(
+          await get('/api/mobile/chart/$symbol') as Map);
+
+  /// Данные графика с сайта (свечи + прогноз + пробои + сентимент).
+  /// Берём готовый расчёт сайта, чтобы приложение не расходилось с ним.
+  Future<Map<String, dynamic>> chartData(String symbol) async =>
+      Map<String, dynamic>.from(
+          await get('/embed/chart_data?symbol=$symbol') as Map);
+
+  /// График сентимента: точки новостей со score.
+  Future<Map<String, dynamic>> sentiment(String symbol) async =>
+      Map<String, dynamic>.from(
+          await get('/api/mobile/sentiment/$symbol') as Map);
+
+  /// Дайджест: проверки с баллом.
+  Future<Map<String, dynamic>> digest(String symbol) async =>
+      Map<String, dynamic>.from(
+          await get('/api/mobile/digest/$symbol') as Map);
+
+  /// Сингулярность: 6 моделей с 5 реальными осями (как на сайте).
+  Future<Map<String, dynamic>> singularity(String symbol) async =>
+      Map<String, dynamic>.from(
+          await get('/api/mobile/singularity/$symbol') as Map);
+
+  /// Главный экран: активы + король + точность (лёгкий, для опроса).
+  Future<Map<String, dynamic>> overview() async =>
+      Map<String, dynamic>.from(await get('/api/mobile/overview') as Map);
+
+  /// Личный расход токенов этого устройства (как в DeepSeek).
+  Future<Map<String, dynamic>> usage() async =>
+      Map<String, dynamic>.from(await get('/api/mobile/usage') as Map);
 }

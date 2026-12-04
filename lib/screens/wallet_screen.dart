@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+
 import '../core/api.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/footer.dart';
 
-/// Кошелёк токенов: баланс, тарифы, история операций.
+/// Токены: баланс + ЛИЧНЫЙ расход этого устройства (как в DeepSeek).
+///
+/// Показываем только то, что потратило ЭТО устройство
+/// (этот guest), а не глобальную статистику сервера.
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
 
@@ -15,7 +20,7 @@ class _WalletScreenState extends State<WalletScreen> {
   bool _loading = true;
   String? _err;
   Map<String, dynamic> _wallet = {};
-  Map<String, dynamic> _pricing = {};
+  Map<String, dynamic> _device = {};
   List<dynamic> _history = [];
 
   @override
@@ -30,14 +35,12 @@ class _WalletScreenState extends State<WalletScreen> {
       _err = null;
     });
     try {
-      final w = await Api.instance.wallet();
-      final p = await Api.instance.pricing();
-      final h = await Api.instance.history();
+      final d = await Api.instance.usage();
       if (mounted) {
         setState(() {
-          _wallet = Map<String, dynamic>.from(w['wallet'] as Map);
-          _pricing = p;
-          _history = h;
+          _wallet = Map<String, dynamic>.from(d['wallet'] as Map);
+          _device = Map<String, dynamic>.from(d['device'] as Map? ?? {});
+          _history = d['history'] as List<dynamic>? ?? [];
         });
       }
     } catch (e) {
@@ -47,40 +50,43 @@ class _WalletScreenState extends State<WalletScreen> {
     }
   }
 
-  String _kindLabel(String kind) {
-    switch (kind) {
-      case 'bonus':
-        return 'Бонус';
-      case 'spend':
-        return 'Расход';
-      case 'buy':
-        return 'Покупка';
-      case 'refund':
-        return 'Возврат';
-      default:
-        return kind;
-    }
-  }
+  /// Русские названия типов запросов (без латиницы).
+  static const _ru = {
+    'chart': 'График цены',
+    'sentiment': 'Сентимент',
+    'digest': 'Дайджест',
+    'arena': 'Арена моделей',
+    'forecasts_all': 'Все прогнозы',
+    'forecast_one': 'Один прогноз',
+    'news': 'Новости',
+    'market': 'Обзор рынка',
+    'guest_register': 'Бонус за регистрацию',
+  };
 
-  IconData _kindIcon(String kind) {
-    switch (kind) {
-      case 'bonus':
-        return Icons.card_giftcard;
-      case 'buy':
-        return Icons.add_card;
-      case 'refund':
-        return Icons.undo;
-      default:
-        return Icons.bolt;
-    }
-  }
+  String _name(String k) => _ru[k] ?? k;
+
+  String _kindLabel(String k) => switch (k) {
+        'bonus' => 'Бонус',
+        'spend' => 'Расход',
+        'buy' => 'Покупка',
+        'refund' => 'Возврат',
+        _ => k,
+      };
+
+  IconData _kindIcon(String k) => switch (k) {
+        'bonus' => Icons.card_giftcard,
+        'buy' => Icons.add_card,
+        'refund' => Icons.undo,
+        _ => Icons.bolt,
+      };
 
   @override
   Widget build(BuildContext context) {
     final balance = (_wallet['balance'] as num?)?.toInt() ?? 0;
     final spent = (_wallet['total_spent'] as num?)?.toInt() ?? 0;
-    final bought = (_wallet['total_bought'] as num?)?.toInt() ?? 0;
-    final costs = (_pricing['costs'] as Map<String, dynamic>?) ?? {};
+    final dayTokens = (_device['tokens_24h'] as num?)?.toInt() ?? 0;
+    final dayCalls = (_device['calls_24h'] as num?)?.toInt() ?? 0;
+    final byEndpoint = _device['by_endpoint'] as List<dynamic>? ?? [];
 
     return StateBox(
       loading: _loading,
@@ -91,9 +97,9 @@ class _WalletScreenState extends State<WalletScreen> {
         child: ListView(
           padding: const EdgeInsets.all(14),
           children: [
-            // ── Баланс ──────────────────────────────────────────
+            // ── Баланс ────────────────────────────────────────────
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   colors: [Color(0xFF1A2742), Color(0xFF0F172A)],
@@ -117,82 +123,112 @@ class _WalletScreenState extends State<WalletScreen> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const Icon(Icons.bolt,
-                          color: GretaColors.gold, size: 28),
+                      const Icon(Icons.bolt, color: GretaColors.gold, size: 26),
                       const SizedBox(width: 6),
                       Text(fmtNum(balance),
                           style: const TextStyle(
                               color: GretaColors.gold,
-                              fontSize: 34,
+                              fontSize: 32,
                               fontWeight: FontWeight.w800,
                               height: 1)),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      _Stat('Потрачено', fmtNum(spent)),
-                      const SizedBox(width: 24),
-                      _Stat('Получено', fmtNum(bought)),
-                    ],
-                  ),
+                  const SizedBox(height: 12),
+                  Text('Потрачено всего: ${fmtNum(spent)}',
+                      style: const TextStyle(
+                          color: GretaColors.textDim, fontSize: 11)),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 14),
 
-            // ── Статус биллинга ─────────────────────────────────
+            // ── Расход этого устройства ───────────────────────────
             GCard(
               padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('ЭТО УСТРОЙСТВО · 24 Ч',
+                      style: TextStyle(
+                          color: GretaColors.textDim,
+                          fontSize: 10.5,
+                          letterSpacing: 1,
+                          fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _BigStat(
+                          label: 'Потрачено',
+                          value: fmtNum(dayTokens),
+                          unit: 'токенов',
+                          color: GretaColors.gold,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _BigStat(
+                          label: 'Запросов',
+                          value: fmtNum(dayCalls),
+                          unit: 'шт',
+                          color: GretaColors.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (byEndpoint.isEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Пока нет расходов — откройте график или арену.',
+                      style: TextStyle(
+                          color: GretaColors.textDim, fontSize: 11),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 14),
+                    const Text('ПО ТИПАМ ЗАПРОСОВ',
+                        style: TextStyle(
+                            color: GretaColors.textDim,
+                            fontSize: 10,
+                            letterSpacing: 1,
+                            fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    for (final e in byEndpoint)
+                      _UsageRow(
+                        name: _name((e['endpoint'] ?? '').toString()),
+                        tokens: (e['tokens'] as num?)?.toInt() ?? 0,
+                        calls: (e['calls'] as num?)?.toInt() ?? 0,
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // ── Пояснение ─────────────────────────────────────────
+            GCard(
+              padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
                   const Icon(Icons.info_outline,
-                      color: GretaColors.accent, size: 20),
-                  const SizedBox(width: 12),
+                      color: GretaColors.accent, size: 18),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      (_pricing['note'] as String?) ??
-                          'Сервис пока бесплатный.',
+                      'Токены списываются только когда устройство онлайн '
+                      'и получает данные. В офлайне расход нулевой.',
                       style: const TextStyle(
                           color: GretaColors.textDim,
-                          fontSize: 11.5,
+                          fontSize: 11,
                           height: 1.35),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
 
-            // ── Тариф запросов ──────────────────────────────────
-            const _SectionLabel('СТОИМОСТЬ ЗАПРОСОВ'),
-            const SizedBox(height: 8),
-            GCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(
-                children: [
-                  _CostRow('Прогноз по активу', costs['forecast_one'], '10'),
-                  _CostRow('Все прогнозы', costs['forecasts_all'], '50'),
-                  _CostRow('Арена моделей', costs['arena'], '30'),
-                  _CostRow('Новости', costs['news'], '5'),
-                  _CostRow('График рынка', costs['market'], '20'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // ── История ─────────────────────────────────────────
-            const _SectionLabel('ИСТОРИЯ'),
-            const SizedBox(height: 8),
-            if (_history.isEmpty)
-              const StateBox(empty: 'Операций пока нет', child: SizedBox())
-            else
-              for (final h in _history)
-                _HistoryRow(
-                  h: Map<String, dynamic>.from(h as Map),
-                  kindLabel: _kindLabel,
-                  kindIcon: _kindIcon,
-                ),
+            const SizedBox(height: 24),
+            const GretaFooter(compact: true),
           ],
         ),
       ),
@@ -200,64 +236,86 @@ class _WalletScreenState extends State<WalletScreen> {
   }
 }
 
-class _Stat extends StatelessWidget {
+class _BigStat extends StatelessWidget {
   final String label;
   final String value;
-  const _Stat(this.label, this.value);
+  final String unit;
+  final Color color;
+  const _BigStat({
+    required this.label,
+    required this.value,
+    required this.unit,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label,
-            style: const TextStyle(
-                color: GretaColors.textDim, fontSize: 10)),
-        const SizedBox(height: 2),
-        Text(value,
-            style: const TextStyle(
-                fontSize: 14, fontWeight: FontWeight.w600)),
-      ],
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label,
+              style: const TextStyle(
+                  color: GretaColors.textDim, fontSize: 9.5)),
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(value,
+                  style: TextStyle(
+                      color: color,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      height: 1)),
+              const SizedBox(width: 3),
+              Text(unit,
+                  style: const TextStyle(
+                      color: GretaColors.textDim, fontSize: 9.5)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  final String text;
-  const _SectionLabel(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(text,
-        style: const TextStyle(
-            color: GretaColors.textDim,
-            fontSize: 11,
-            letterSpacing: 1,
-            fontWeight: FontWeight.w700));
-  }
-}
-
-class _CostRow extends StatelessWidget {
+class _UsageRow extends StatelessWidget {
   final String name;
-  final dynamic raw;
-  final String fallback;
-  const _CostRow(this.name, this.raw, this.fallback);
+  final int tokens;
+  final int calls;
+  const _UsageRow(
+      {required this.name, required this.tokens, required this.calls});
 
   @override
   Widget build(BuildContext context) {
-    final v = raw == null ? fallback : '$raw';
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Row(
         children: [
           Expanded(
-              child: Text(name,
-                  style: const TextStyle(fontSize: 12.5))),
-          Text('$v ток.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name,
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w600)),
+                Text('$calls вызовов',
+                    style: const TextStyle(
+                        color: GretaColors.textDim, fontSize: 9.5)),
+              ],
+            ),
+          ),
+          Text(fmtNum(tokens),
               style: const TextStyle(
                   color: GretaColors.gold,
                   fontSize: 12,
-                  fontWeight: FontWeight.w600)),
+                  fontWeight: FontWeight.w700)),
         ],
       ),
     );
@@ -268,10 +326,12 @@ class _HistoryRow extends StatelessWidget {
   final Map<String, dynamic> h;
   final String Function(String) kindLabel;
   final IconData Function(String) kindIcon;
+  final String Function(String) endpointName;
   const _HistoryRow({
     required this.h,
     required this.kindLabel,
     required this.kindIcon,
+    required this.endpointName,
   });
 
   @override
@@ -279,11 +339,13 @@ class _HistoryRow extends StatelessWidget {
     final kind = (h['kind'] ?? '').toString();
     final tokens = (h['tokens'] as num?)?.toInt() ?? 0;
     final positive = tokens >= 0;
+    final desc = (h['description'] as String?)?.isNotEmpty == true
+        ? h['description'] as String
+        : endpointName((h['endpoint'] ?? '').toString());
     return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.only(bottom: 6),
       child: GCard(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             Icon(kindIcon(kind),
@@ -294,11 +356,13 @@ class _HistoryRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(h['description'] ?? kindLabel(kind),
+                  Text(desc,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12)),
                   Text(fmtDate((h['created_at'] as num?)?.toInt()),
                       style: const TextStyle(
-                          color: GretaColors.textDim, fontSize: 10)),
+                          color: GretaColors.textDim, fontSize: 9.5)),
                 ],
               ),
             ),

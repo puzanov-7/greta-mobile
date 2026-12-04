@@ -1,16 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../core/api.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
-import 'forecast_screen.dart';
+import '../widgets/greta_title.dart';
+import 'asset_screen.dart';
 import 'arena_screen.dart';
-import 'news_screen.dart';
 import 'wallet_screen.dart';
 import 'profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final VoidCallback? onLoggedOut;
+  const HomeScreen({super.key, this.onLoggedOut});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -24,36 +27,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final pages = <Widget>[
       const _OverviewTab(),
       const ArenaScreen(),
-      const NewsScreen(),
       const WalletScreen(),
-      const ProfileScreen(),
+      ProfileScreen(onLoggedOut: widget.onLoggedOut),
     ];
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SvgPicture.asset('assets/greta-logo.svg', width: 26, height: 26),
-            const SizedBox(width: 10),
-            ShaderMask(
-              shaderCallback: (b) => const LinearGradient(
-                colors: [Color(0xFF4FC3F7), Color(0xFF00D4FF), Color(0xFF38BDF8)],
-                stops: [0.0, 0.45, 1.0],
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-              ).createShader(b),
-              child: const Text(
-                'ГРЭТА',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.5,
-                ),
-              ),
-            ),
-          ],
-        ),
+        // Заголовок в стиле Wayland-Yutani: курсив, широкий трекинг,
+        // наклон, неоновое свечение, градиентные линии сверху и снизу.
+        title: const GretaTitle(fontSize: 19),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -76,10 +57,6 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icon(Icons.emoji_events_outlined),
               selectedIcon: Icon(Icons.emoji_events),
               label: 'Арена'),
-          NavigationDestination(
-              icon: Icon(Icons.newspaper_outlined),
-              selectedIcon: Icon(Icons.newspaper),
-              label: 'Новости'),
           NavigationDestination(
               icon: Icon(Icons.account_balance_wallet_outlined),
               selectedIcon: Icon(Icons.account_balance_wallet),
@@ -158,28 +135,44 @@ class _OverviewTab extends StatefulWidget {
 }
 
 class _OverviewTabState extends State<_OverviewTab> {
+  Timer? _poll;
   bool _loading = true;
   String? _err;
-  List<dynamic> _items = [];
+  List<dynamic> _assets = [];
 
   @override
   void initState() {
     super.initState();
     _load();
+    // Живое обновление каждые 30 секунд (лёгкий эндпоинт /overview).
+    _poll = Timer.periodic(const Duration(seconds: 30), (_) => _load(silent: true));
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _err = null;
-    });
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _err = null;
+      });
+    }
     try {
-      final items = await Api.instance.forecasts();
-      if (mounted) setState(() => _items = items);
+      final d = await Api.instance.overview();
+      if (mounted) {
+        setState(() {
+          _assets = d['assets'] as List<dynamic>? ?? [];
+          _err = null;
+        });
+      }
     } catch (e) {
-      if (mounted) setState(() => _err = e.toString());
+      if (mounted && !silent) setState(() => _err = e.toString());
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !silent) setState(() => _loading = false);
     }
   }
 
@@ -187,17 +180,7 @@ class _OverviewTabState extends State<_OverviewTab> {
   Widget build(BuildContext context) {
     if (_loading) return const StateBox(loading: true, child: SizedBox());
     if (_err != null) {
-      return StateBox(
-        error: _err,
-        child: const SizedBox(),
-      );
-    }
-
-    // Группируем по символу: король + текущая точность.
-    final bySym = <String, List<dynamic>>{};
-    for (final it in _items) {
-      final s = (it as Map)['symbol'] as String? ?? '';
-      bySym.putIfAbsent(s, () => []).add(it);
+      return StateBox(error: _err, child: const SizedBox());
     }
 
     return RefreshIndicator(
@@ -213,22 +196,24 @@ class _OverviewTabState extends State<_OverviewTab> {
                   letterSpacing: 1,
                   fontWeight: FontWeight.w600)),
           const SizedBox(height: 10),
-          for (final sym in bySym.keys)
+          for (final a in _assets)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: _AssetCard(
-                symbol: sym,
-                models: bySym[sym]!,
+                symbol: a['symbol'] as String? ?? '',
+                avgAccuracy: ((a['avg_accuracy'] as num?) ?? 0).toDouble(),
+                modelsCount: (a['models'] as num?)?.toInt() ?? 0,
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (_) => ForecastScreen(symbol: sym)),
+                      builder: (_) =>
+                          AssetScreen(symbol: a['symbol'] as String)),
                 ).then((_) => _load()),
               ),
             ),
-          if (bySym.isEmpty)
+          if (_assets.isEmpty)
             const StateBox(
-                empty: 'Прогнозы появятся после пересчёта моделей',
+                empty: 'Данные появятся после пересчёта моделей',
                 child: SizedBox()),
         ],
       ),
@@ -236,22 +221,22 @@ class _OverviewTabState extends State<_OverviewTab> {
   }
 }
 
+/// Карточка актива: средняя точность 6 моделей (как на сайте).
 class _AssetCard extends StatelessWidget {
   final String symbol;
-  final List<dynamic> models;
+  final double avgAccuracy;
+  final int modelsCount;
   final VoidCallback onTap;
-  const _AssetCard(
-      {required this.symbol, required this.models, required this.onTap});
+  const _AssetCard({
+    required this.symbol,
+    required this.avgAccuracy,
+    required this.modelsCount,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final king = models.firstWhere(
-      (m) => (m as Map)['is_king'] == true,
-      orElse: () => models.isNotEmpty ? models.first : null,
-    );
-    final kingMap = king == null ? null : Map<String, dynamic>.from(king as Map);
-    final acc = ((kingMap?['accuracy'] as num?) ?? 0) * 100;
-
+    final acc = avgAccuracy * 100;
     return GCard(
       onTap: onTap,
       child: Row(
@@ -282,13 +267,9 @@ class _AssetCard extends StatelessWidget {
                     style: const TextStyle(
                         fontSize: 15, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 3),
-                Text(
-                  kingMap == null
-                      ? 'нет данных'
-                      : 'Король: ${kingMap['display'] ?? kingMap['model']}',
-                  style: const TextStyle(
-                      color: GretaColors.textDim, fontSize: 11.5),
-                ),
+                Text('$modelsCount моделей · средняя точность',
+                    style: const TextStyle(
+                        color: GretaColors.textDim, fontSize: 11.5)),
               ],
             ),
           ),
@@ -303,12 +284,13 @@ class _AssetCard extends StatelessWidget {
                     fontWeight: FontWeight.w700),
               ),
               const Text('точность',
-                  style:
-                      TextStyle(color: GretaColors.textDim, fontSize: 10)),
+                  style: TextStyle(
+                      color: GretaColors.textDim, fontSize: 10)),
             ],
           ),
           const SizedBox(width: 6),
-          const Icon(Icons.chevron_right, color: GretaColors.textDim, size: 20),
+          const Icon(Icons.chevron_right,
+              color: GretaColors.textDim, size: 20),
         ],
       ),
     );

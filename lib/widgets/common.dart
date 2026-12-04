@@ -165,3 +165,16 @@ Color accuracyColor(num v) {
   if (v >= 45) return GretaColors.warn;
   return GretaColors.err;
 }
+
+
+/// Компактная подпись цены для оси графика.
+/// 59846.77 → 59 847 ; 1234.5 → 1 235 ; 0.1234 → 0.1234
+String fmtAxis(double v, double ref) {
+  if (v.abs() >= 1000) {
+    final s = v.toStringAsFixed(0);
+    return s.replaceAllMapped(
+        RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]} ');
+  }
+  if (v.abs() >= 1) return v.toStringAsFixed(2);
+  return v.toStringAsFixed(4);
+}

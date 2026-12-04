@@ -3,7 +3,16 @@
      любой socket() с errno=1 (EPERM), включая DNS. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Push-уведомления о пробое (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Impeller (Vulkan) падает на программных эмуляторах и старых
+         GPU. Отключаем принудительно: Skia-рендеринг работает везде.
+         На реальных устройствах разница незаметна. -->
+    <meta-data
+        android:name="io.flutter.embedding.android.EnableImpeller"
+        android:value="false" />
     <application
         android:label="GRETA"
         android:name="${applicationName}"
@@ -45,6 +54,17 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Браузер для скачивания обновления APK (Android 11+).
+             Без этого canLaunchUrl() возвращает false и кнопка
+             «Скачать обновление» не срабатывает. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" />
         </intent>
     </queries>
 </manifest>

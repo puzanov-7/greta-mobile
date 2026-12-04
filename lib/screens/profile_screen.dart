@@ -3,8 +3,10 @@ import '../core/api.dart';
 import '../core/endpoints.dart';
 import '../core/app_update.dart';
 import '../core/theme.dart';
+import '../widgets/notify_settings.dart';
 import '../widgets/common.dart';
 import 'update_screen.dart';
+import '../widgets/footer.dart';
 
 class ProfileScreen extends StatefulWidget {
   final VoidCallback? onLoggedOut;
@@ -19,6 +21,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _err;
   Map<String, dynamic> _user = {};
   Map<String, dynamic> _wallet = {};
+  String? _guestName;
 
 
   @override
@@ -34,10 +37,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
     try {
       final r = await Api.instance.me();
+      final gn = await Api.instance.guestName();
       if (mounted) {
         setState(() {
           _user = Map<String, dynamic>.from(r['user'] as Map);
           _wallet = Map<String, dynamic>.from(r['wallet'] as Map);
+          _guestName = gn;
         });
       }
     } catch (e) {
@@ -89,6 +94,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: ListView(
         padding: const EdgeInsets.all(14),
         children: [
+          const NotifySettingsCard(),
+          const SizedBox(height: 12),
           Row(
             children: [
               CircleAvatar(
@@ -109,7 +116,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('$name',
+                    Text(
+                        _guestName ?? '$name',
                         style: const TextStyle(
                             fontSize: 18, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 2),
@@ -203,13 +211,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             icon: const Icon(Icons.system_update, size: 18),
             label: const Text('Проверить обновления'),
           ),
-          const SizedBox(height: 8),
-          Center(
-            child: Text('GRETA · v1.0.0',
-                style: TextStyle(
-                    color: GretaColors.textDim.withValues(alpha: 0.6),
-                    fontSize: 10.5)),
-          ),
+                      const SizedBox(height: 16),
+            // Подвал: кнопка сайта + © KVANTT LLC + e-mail
+            const GretaFooter(),
+            Center(
+              child: Text('ГРЭТА · v${AppUpdate.currentVersion}',
+                  style: const TextStyle(
+                      color: GretaColors.textDim,
+                      fontSize: 9.5)),
+            ),
+            const SizedBox(height: 20),
         ],
       ),
     );

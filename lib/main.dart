@@ -91,34 +91,54 @@ class _BootstrapState extends State<_Bootstrap> {
     super.dispose();
   }
 
+  /// Прогресс-сообщения при старте (демка автообновления).
+  String _detail = '';
+
   Future<void> _boot() async {
     setState(() {
-      _status = 'Проверка версии…';
+      _status = 'Проверяю обновления…';
+      _detail = 'Соединяюсь с сервером';
       _error = null;
     });
 
-    // 1) Проверяем версию
+    // 1) Проверяем версию (автообновление)
     try {
+      setState(() => _detail = 'Сервер: gsign.duckdns.org');
       final v = await Api.instance.version();
+      setState(() => _detail = 'Получена версия ${v['latest_version'] ?? '?'}');
       final upd = AppUpdate.fromJson(v);
       if (upd.maintenance) {
         setState(() => _error = 'Сервер на обслуживании. Попробуйте позже.');
         return;
       }
       if (upd.hasUpdate) {
-        setState(() => _update = upd);
+        setState(() {
+          _detail = 'Доступна версия ${upd.latestVersion}';
+          _update = upd;
+        });
         return;
       }
+      setState(() => _detail = 'У вас последняя версия');
     } catch (_) {
-      // Сервер недоступен или старый — не блокируем запуск
+      // Сервер недоступен — не блокируем запуск
+      setState(() => _detail = 'Сервер недоступен, продолжаю');
     }
 
-    // 2) Гостевой вход
+    // 2) Гостевой вход (привязка к устройству)
     try {
-      setState(() => _status = 'Вход…');
+      setState(() {
+        _status = 'Подготавливаю профиль…';
+        _detail = 'Определяю устройство';
+      });
       if (!Api.instance.isLoggedIn) {
-        await Api.instance.guest('android');
+        setState(() => _detail = 'Привязываю к устройству');
+        final r = await Api.instance.guest('android');
+        final gn = r['guest_name'];
+        if (gn is String && gn.isNotEmpty) {
+          setState(() => _detail = 'Добро пожаловать, $gn');
+        }
       }
+      await Future.delayed(const Duration(milliseconds: 350));
       if (mounted) setState(() => _ready = true);
     } catch (e) {
       if (mounted) {
@@ -163,12 +183,38 @@ class _BootstrapState extends State<_Bootstrap> {
                         letterSpacing: 3)),
                 const SizedBox(height: 24),
                 if (_error == null) ...[
-                  const CircularProgressIndicator(color: GretaColors.accent),
+                  const SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: CircularProgressIndicator(
+                      color: GretaColors.accent,
+                      strokeWidth: 3,
+                    ),
+                  ),
                   const SizedBox(height: 18),
                   Text(_status,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
-                          color: GretaColors.textDim, fontSize: 13)),
+                          color: GretaColors.text,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600)),
+                  if (_detail.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(_detail,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            color: GretaColors.textDim, fontSize: 11.5)),
+                  ],
+                  const SizedBox(height: 24),
+                  // Индикатор прогресса (демка)
+                  SizedBox(
+                    width: 180,
+                    child: LinearProgressIndicator(
+                      minHeight: 3,
+                      backgroundColor: GretaColors.border,
+                      color: GretaColors.accent,
+                    ),
+                  ),
                 ] else ...[
                   const Icon(Icons.cloud_off,
                       color: GretaColors.err, size: 46),

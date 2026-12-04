@@ -23,3 +23,10 @@ class Endpoints {
 
   static List<String> get all => [primary, ...fallbacks];
 }
+
+/// URL embed-страницы на сайте (для показа в WebView).
+/// Приложение не качает данные, а открывает готовый график сайта.
+String embedUrl(String kind, String symbol) {
+  final base = Endpoints.primary;
+  return '$base/embed/$kind?symbol=$symbol';
+}
