@@ -8,10 +8,10 @@ Android-приложение для мобильного доступа к ан�
 
 ## ⬇️ Скачать
 
-[![Скачать APK](https://img.shields.io/badge/Скачать-APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/puzanov-7/greta-mobile/releases/latest/download/GRETA-3.0.0.apk)
+[![Скачать APK](https://img.shields.io/badge/Скачать-APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/puzanov-7/greta-mobile/releases/latest/download/GRETA-3.0.0-secure.apk)
 
 <p align="center">
-  <a href="https://github.com/puzanov-7/greta-mobile/releases/latest/download/GRETA-3.0.0.apk">
+  <a href="https://github.com/puzanov-7/greta-mobile/releases/latest/download/GRETA-3.0.0-secure.apk">
     <img src="docs/qr-download.png" width="200" alt="QR-код ГРЭТА Mobile">
   </a>
 </p>
