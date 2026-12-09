@@ -193,6 +193,29 @@ fun PriceChart(
     // ОСНОВНАЯ линия прогноза (micro_motion h=4 или фолбэк)
     val fc = remember(predictions, fcBase) { expandForecast(predictions, fcBase, symbol) }
 
+    // ── ПРИБЫЛЬНОСТЬ ЛИНИИ (09.12.2026) ──────────────────────
+    // Бэктест: statistical h=4 — единственная модель с плюсовым
+    // gross. ensemble/orchestrator/sentiment/prophet убыточны.
+    // Линия ЯРКАЯ только если модель прибыльная и сигнал сильнее
+    // порога; иначе приглушённая «контекст».
+    val _lineTradeable: Boolean = run {
+        val cfg = app.lavina.greta.data.SignalConfig.forSymbol(symbol)
+            ?: return@run false
+        val mainPred = predictions.firstOrNull {
+            it.model.equals(cfg.primaryModel, ignoreCase = true) &&
+                it.horizon == cfg.primaryHorizon
+        } ?: return@run false
+        kotlin.math.abs(mainPred.predictedReturn) >= cfg.primaryMinSignal
+    }
+    val _lineIsContext: Boolean = run {
+        val cfg = app.lavina.greta.data.SignalConfig.forSymbol(symbol)
+            ?: return@run true
+        !predictions.any {
+            it.model.equals(cfg.primaryModel, ignoreCase = true) &&
+                it.horizon == cfg.primaryHorizon
+        }
+    }
+
     // ПОДТВЕРЖДАЮЩАЯ линия (orchestrator h=2) — рисуется тонким
     // пунктиром. Нужна, чтобы пользователь видел, согласны ли
     // модели между собой (см. SignalConfig.decide).
@@ -320,6 +343,8 @@ fun PriceChart(
                     all = all,
                     symbol = symbol,
                     confirmFc = confirmFc,
+                    lineTradeable = _lineTradeable,
+                    lineIsContext = _lineIsContext,
                     fc = fc,
                     breakouts = breakouts,
                     upcoming = upcoming,
@@ -421,6 +446,8 @@ private fun expandForecast(
         val m = rets.average()
         sqrt(rets.sumOf { (it - m) * (it - m) } / (rets.size - 1)).coerceAtLeast(1e-4)
     } else 0.002
+
+
 
     // ── ВЫБОР МОДЕЛИ ДЛЯ ЛИНИИ (09.12.2026) ─────────────────
     // БЭКТЕСТ показал: micro_motion h=4 даёт NET +18.1% на BTC,
@@ -586,6 +613,8 @@ private fun visibleSlice(
 private fun DrawScope.drawPrice(
     all: List<Candle>,
     symbol: String = "",
+    lineTradeable: Boolean = false,
+    lineIsContext: Boolean = true,
     confirmFc: List<FcPoint> = emptyList(),
     fc: List<FcPoint>,
     breakouts: List<BreakoutMark>,
@@ -887,13 +916,22 @@ private fun DrawScope.drawPrice(
         for (i in 1 until fc.size) {
             mp.lineTo(xOf(fc[i].t), yOf(fc[i].med))
         }
+        // ── ЦВЕТ ЛИНИИ = ПРИБЫЛЬНОСТЬ (09.12.2026) ─────────────
+        // ЯРКИЙ янтарный — модель входит в прибыльную конфигурацию
+        //   и сигнал сильнее порога → можно торговать.
+        // ТУСКЛЫЙ фиолетовый — контекст (ensemble/sentiment/prophet
+        //   убыточны по бэктесту) → только для понимания, не для входа.
+        val _lineCol = if (lineTradeable && !lineIsContext)
+            GretaColors.forecast                       // ярко-янтарный
+        else
+            GretaColors.forecast.copy(alpha = 0.45f)   // приглушённый
+        val _lineW = if (lineTradeable && !lineIsContext) 2.6f else 1.6f
         drawPath(
-            mp,
-            GretaColors.forecast,
-            style = Stroke(2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 5f))),
+            mp, _lineCol,
+            style = Stroke(_lineW, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 5f))),
         )
         // Точки прогноза — тоже по координатам сервера
-        for (p in fc) drawCircle(GretaColors.forecast, 3.2f, Offset(xOf(p.t), yOf(p.med)))
+        for (p in fc) drawCircle(_lineCol, 3.2f, Offset(xOf(p.t), yOf(p.med)))
     }
 
     // ── ПОДТВЕРЖДАЮЩИЙ СИГНАЛ (orchestrator h=2) ─────────────
@@ -965,8 +1003,14 @@ private fun DrawScope.drawPrice(
         val x = xOf(b.t)
         val y = yOf(if (b.price > 0.0) b.price else b.anchor)
         val up = b.direction == "up"
-        val col = if (up) GretaColors.markUp else GretaColors.markDown
-        val s = 6f
+        // ── ЯРКОСТЬ ПРОБОЯ = УВЕРЕННОСТЬ (09.12.2026) ────────
+        // Бэктест: пробой с confidence < 0.45 — шум. Яркая метка
+        // только когда модель уверена.
+        val _brkTradeable = app.lavina.greta.data.SignalConfig
+            .isBreakoutTradeable(b.confidence)
+        val _baseCol = if (up) GretaColors.markUp else GretaColors.markDown
+        val col = if (_brkTradeable) _baseCol else _baseCol.copy(alpha = 0.35f)
+        val s = if (_brkTradeable) 6f else 4f
         val tri = Path()
         if (up) {
             tri.moveTo(x, y - s); tri.lineTo(x - s, y + s * 0.7f); tri.lineTo(x + s, y + s * 0.7f)

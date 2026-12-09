@@ -50,6 +50,17 @@ data class BreakoutMark(
     val price: Double = 0.0,
     val criticality: Double = 0.0,
     val happened: Int? = null,
+    // ── ПРИБЫЛЬНОСТЬ ПРОБОЯ (09.12.2026) ─────────────────────
+    /** Уверенность модели (0..1). Яркая метка при >= 0.45. */
+    val confidence: Double = 0.0,
+    /** Уровень-триггер, где ждём пробой. */
+    val trigger: Double = 0.0,
+    /** Тип сигнала: breakout | rebound | trend. */
+    val kind: String = "",
+    /** Масштаб MTF: short | mid | long | macro. */
+    val scale: String = "",
+    /** Прогресс до пробоя (%). */
+    @SerialName("progress_pct") val progressPct: Double = 0.0,
 )
 
 /** Ожидаемый пробой (для уведомлений и метки «скоро»). */

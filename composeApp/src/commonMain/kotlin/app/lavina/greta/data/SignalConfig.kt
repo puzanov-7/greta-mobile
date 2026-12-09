@@ -124,4 +124,35 @@ object SignalConfig {
         Decision.WATCH -> "Наблюдение: сигнал слабый, не торгуем"
         Decision.NONE -> "Нет конфигурации для актива"
     }
+
+    // ── ПОРОГИ ДЛЯ ПРОБОЕВ (09.12.2026) ──────────────────────
+    // Бэктест показал: пробой с уверенностью < 0.45 — шум.
+    // Метка яркая только при confidence >= этого порога.
+    const val BREAKOUT_MIN_CONFIDENCE = 0.45
+
+    /** Пробой пригоден для торговли (яркая метка)? */
+    fun isBreakoutTradeable(confidence: Double): Boolean =
+        confidence >= BREAKOUT_MIN_CONFIDENCE
+
+    /**
+     * Модель — только КОНТЕКСТ (не для торговли)?
+     * sentiment/ensemble/orchestrator/prophet: бэктест показал
+     * NET < 0 после издержек. Рисуем приглушённо.
+     */
+    fun isContextOnly(model: String): Boolean {
+        val m = model.lowercase()
+        return m == "sentiment" || m == "ensemble" ||
+            m == "orchestrator" || m == "prophet" ||
+            m == "residual_net" || m == "micro_motion"
+    }
+
+    /** Цвет линии прогноза с учётом прибыльности. */
+    fun lineColor(symbol: String, model: String, tradeable: Boolean): Long {
+        return if (tradeable && !isContextOnly(model)) {
+            0xFFFFAA44   // яркий янтарный — ТОРГУЕМ
+        } else {
+            0x66A78BFA   // приглушённый фиолетовый — контекст
+        }
+    }
+
 }
