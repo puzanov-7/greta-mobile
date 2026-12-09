@@ -1,0 +1,32 @@
+# Секреты и артефакты — никогда в git
+keystore/
+*.jks
+*.keystore
+local.properties
+gradle.properties.local
+
+# Сборка
+build/
+.gradle/
+*.apk
+*.aab
+*.iml
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# ── СЕКРЕТЫ (09.12.2026) ─────────────────────────────────
+# Никогда не должно попасть в публичный репозиторий:
+*.pem
+*.p12
+*.pfx
+secrets.properties
+*.secret
+.env
+.env.*
+# Локальные бэкапы и логи
+*.log
+*.bak
+backup*/

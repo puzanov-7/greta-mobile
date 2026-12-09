@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ЗАЩИТА ДАННЫХ ПРИ РЕЗЕРВНОМ КОПИРОВАНИИ
+  =========================================
+  Android 12+ (API 31): запрещаем выгружать любые данные
+  приложения в облако и при переносе на новое устройство.
+
+  Что защищаем: токен сессии, device_hash, кэш графиков,
+  логи, баланс токенов. Если данные уйдут в облако Google,
+  их сможет прочитать тот, кто получит доступ к аккаунту.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </device-transfer>
+</data-extraction-rules>
