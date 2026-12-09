@@ -9,9 +9,9 @@ _boostrap: GET /api/mobile/version
          ↓
 Сервер отвечает:
 {
-  "latest_version": "1.0.5",
-  "latest_build": 6,
-  "min_supported": "1.0.5",
+  "latest_version": "3.15.0",
+  "latest_build": 31,
+  "min_supported": "1.4.0",
   "apk_url": "https://github.com/.../releases/latest/download/GRETA.apk",
   "page_url": "https://github.com/.../releases/latest",
   "changelog": "...",
