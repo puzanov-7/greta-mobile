@@ -142,6 +142,20 @@ class GretaApi(
         }.body<TrendLineResponse>()
     }.onFailure { log("trendLine FAIL: ${it.message}") }.getOrNull()
 
+    /**
+     * Коридор прогноза с сервера.
+     *
+     * Лёгкий запрос (~1 КБ). Возвращает медиану и границы
+     * 95% интервала — ТЕ ЖЕ, что рисует сайт. Без этого
+     * коридор считался локально и границы «ломались».
+     */
+    suspend fun forecastBand(symbol: String, timeframe: String = "1h"): ForecastBandResponse? = runCatching {
+        if (!guard()) return null   // нет токенов — прогноз недоступен
+        httpClient.get("$baseUrl/forecast-band?symbol=$symbol&tf=$timeframe") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer ${token}")
+        }.body<ForecastBandResponse>()
+    }.onFailure { log("forecastBand FAIL: ${it.message}") }.getOrNull()
+
     suspend fun wallet(): WalletInfo? = runCatching {
         httpClient.get("$baseUrl/api/mobile/wallet") {
             if (token.isNotEmpty()) header("Authorization", "Bearer $token")

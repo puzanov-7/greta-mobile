@@ -516,6 +516,15 @@ private fun MarketTab(
     var futureExt by rememberSaveable { mutableFloatStateOf(1.0f) }
     var yScale by rememberSaveable { mutableFloatStateOf(1.0f) }
 
+    // ── КОРИДОР ПРОГНОЗА С СЕРВЕРА (09.12.2026) ──────────────
+    // Клиент больше НЕ считает коридор локально через sigma —
+    // берёт lower/upper с сервера (/forecast-band). Те же цифры,
+    // что на сайте → границы совпадают, полигон замкнут.
+    var serverBand by remember { mutableStateOf<app.lavina.greta.data.ForecastBandResponse?>(null) }
+    LaunchedEffect(symbol, timeframe) {
+        serverBand = api?.forecastBand(symbol, timeframe)
+    }
+
     // Команда навигации приходит СВЕРХУ (из AssetScreen),
     // где хранятся и navCmd, и navSeq. Раньше здесь заводились
     // свои состояния — они не совпадали с переданным navSeq,
@@ -695,6 +704,7 @@ private fun MarketTab(
             navCommand = navCommand,
             navSeq = navSeq,
             trendLine = trendLine,
+            serverBand = serverBand,
             futureExtension = futureExt,
             yScale = yScale,
             modifier = Modifier.fillMaxWidth().weight(1f),

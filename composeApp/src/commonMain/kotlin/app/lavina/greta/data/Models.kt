@@ -323,3 +323,27 @@ data class TrendLineResponse(
     val x: List<String> = emptyList(),
     val y: List<Double> = emptyList(),
 )
+
+/**
+ * КОРИДОР ПРОГНОЗА С СЕРВЕРА (/forecast-band).
+ *
+ * ЗАЧЕМ: клиент раньше считал коридор локально через sigma
+ * (волатильность 49 свечей). Это НЕ серверная модель — границы
+ * расходились, полигон коридора «ломался» (разъезжался на две
+ * части, не совпадал с линией медианы).
+ *
+ * Теперь lower/upper приходят с сервера — те же цифры, что
+ * рисует сайт. Границы совпадают и остаются замкнутым полигоном.
+ */
+@Serializable
+data class ForecastBandResponse(
+    val ok: Boolean = false,
+    val symbol: String = "",
+    val timeframe: String = "",
+    val x: List<String> = emptyList(),
+    val median: List<Double> = emptyList(),
+    val lower: List<Double> = emptyList(),
+    val upper: List<Double> = emptyList(),
+    @SerialName("last_price") val lastPrice: Double = 0.0,
+    @SerialName("last_ts") val lastTs: String = "",
+)

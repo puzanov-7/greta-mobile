@@ -98,6 +98,12 @@ fun PriceChart(
      * null — карточка не выбрана (линии нет).
      */
     trendLine: app.lavina.greta.data.TrendLineResponse? = null,
+    /**
+     * КОРИДОР С СЕРВЕРА (/forecast-band).
+     * Если задан — используется ВМЕСТО локального sigma.
+     * Это устраняет «ломающиеся границы»: цифры те же, что на сайте.
+     */
+    serverBand: app.lavina.greta.data.ForecastBandResponse? = null,
     futureExtension: Float = 1.0f,
     yScale: Float = 1.0f,
     modifier: Modifier = Modifier,
@@ -307,6 +313,7 @@ fun PriceChart(
                     yShift = yShift,
                     prefs = prefs,
                     trendLine = trendLine,
+                    serverBand = serverBand,
                     futureExtension = futureExtension,
                     yScale = yScale,
                 )
@@ -558,6 +565,7 @@ private fun DrawScope.drawPrice(
      * (прогноз, горизонты). Смещение бесконечное: значение
      * не ограничено сверху.
      */
+    serverBand: app.lavina.greta.data.ForecastBandResponse? = null,
     futureExtension: Float = 1.0f,
     /**
      * МАСШТАБ ПО ВЕРТИКАЛИ (09.12.2026).
@@ -693,18 +701,89 @@ private fun DrawScope.drawPrice(
     }
 
     // коридор прогноза (можно отключить)
-    if (prefs.showForecastBand && fc.size >= 2) {
-        val band = Path()
-        fc.forEachIndexed { i, p ->
-            val x = xOf(p.t)
-            if (i == 0) band.moveTo(x, yOf(p.hi)) else band.lineTo(x, yOf(p.hi))
+    if (prefs.showForecastBand) {
+        // ── КОРИДОР ИЗ СЕРВЕРА (09.12.2026) ───────────────────
+        // ПРОБЛЕМА: раньше коридор считался ЛОКАЛЬНО через sigma
+        // (волатильность 49 свечей). Это не серверная модель —
+        // границы расходились, полигон «ломался» на две части
+        // и не совпадал с линией медианы.
+        //
+        // ТЕПЕРЬ: если пришёл serverBand (/forecast-band),
+        // рисуем РОВНО его lower/upper. Сайт и приложение
+        // показывают один и тот же коридор.
+        val sb = serverBand
+        if (sb != null && sb.ok && sb.x.size >= 2 &&
+            sb.lower.size == sb.x.size && sb.upper.size == sb.x.size
+        ) {
+            val band = Path()
+            var first = true
+            var lastX = 0f
+            var lastLo = 0f
+            var lastHi = 0f
+            for (i in sb.x.indices) {
+                val t = parseIsoToMs(sb.x[i].replace(' ', 'T'))
+                if (t <= 0L) continue
+                val x = xOf(t)
+                val yHi = yOf(sb.upper[i])
+                val yLo = yOf(sb.lower[i])
+                if (first) {
+                    band.moveTo(x, yHi)
+                    first = false
+                } else {
+                    band.lineTo(x, yHi)
+                }
+                lastX = x; lastLo = yLo; lastHi = yHi
+            }
+            if (!first) {
+                // ЗАМЫКАЕМ ПОЛИГОН: обратный ход по нижней границе.
+                // vertical-стенка в конце (lastX, lastHi → lastLo).
+                for (i in sb.x.indices.reversed()) {
+                    val t = parseIsoToMs(sb.x[i].replace(' ', 'T'))
+                    if (t <= 0L) continue
+                    band.lineTo(xOf(t), yOf(sb.lower[i]))
+                }
+                band.close()
+                drawPath(band, color = GretaColors.forecastLo)
+
+                // Контур границ: верх — штрихпунктир, низ — точки.
+                // Так видно, что это ОДИН замкнутый коридор, а не
+                // «две несвязанные части».
+                val lineHi = Path()
+                val lineLo = Path()
+                var hiStart = true
+                var loStart = true
+                for (i in sb.x.indices) {
+                    val t = parseIsoToMs(sb.x[i].replace(' ', 'T'))
+                    if (t <= 0L) continue
+                    val x = xOf(t)
+                    if (hiStart) { lineHi.moveTo(x, yOf(sb.upper[i])); hiStart = false }
+                    else lineHi.lineTo(x, yOf(sb.upper[i]))
+                    if (loStart) { lineLo.moveTo(x, yOf(sb.lower[i])); loStart = false }
+                    else lineLo.lineTo(x, yOf(sb.lower[i]))
+                }
+                if (!hiStart) drawPath(lineHi, GretaColors.forecast.copy(alpha = 0.55f),
+                    style = Stroke(1.4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f))))
+                if (!loStart) drawPath(lineLo, GretaColors.forecast.copy(alpha = 0.45f),
+                    style = Stroke(1.2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 4f))))
+                // правая «стенка» коридора — визуально замыкает
+                drawLine(GretaColors.forecast.copy(alpha = 0.35f),
+                    Offset(lastX, lastHi), Offset(lastX, lastLo), 1.2f)
+            }
+        } else if (fc.size >= 2) {
+            // РЕЗЕРВ: если серверный коридор не пришёл — локальный
+            // расчёт (как раньше). Формы те же, но цифры — оценка.
+            val band = Path()
+            fc.forEachIndexed { i, pnt ->
+                val x = xOf(pnt.t)
+                if (i == 0) band.moveTo(x, yOf(pnt.hi)) else band.lineTo(x, yOf(pnt.hi))
+            }
+            for (i in fc.indices.reversed()) {
+                val pnt = fc[i]
+                band.lineTo(xOf(pnt.t), yOf(pnt.lo))
+            }
+            band.close()
+            drawPath(band, color = GretaColors.forecastLo)
         }
-        for (i in fc.indices.reversed()) {
-            val p = fc[i]
-            band.lineTo(xOf(p.t), yOf(p.lo))
-        }
-        band.close()
-        drawPath(band, color = GretaColors.forecastLo)
     }
 
     // ── ТОЛЬКО ЛИНИЯ ЗАКРЫТИЯ (не свечи) ────────────────────
