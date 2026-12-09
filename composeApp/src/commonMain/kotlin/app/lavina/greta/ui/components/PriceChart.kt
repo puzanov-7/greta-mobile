@@ -66,6 +66,8 @@ import kotlin.math.sqrt
 @Composable
 fun PriceChart(
     candles: List<Candle>,
+    /** Символ актива — для выбора прибыльной конфигурации сигналов. */
+    symbol: String = "",
     predictions: List<ForecastPoint> = emptyList(),
     breakouts: List<BreakoutMark> = emptyList(),
     /**
@@ -188,7 +190,23 @@ fun PriceChart(
     // формирующаяся свеча имеет «плавающий» close и ломала линию.
     val fcBase = if (closedCandles.isNotEmpty()) closedCandles
                  else all.dropLast(1).ifEmpty { all }
-    val fc = remember(predictions, fcBase) { expandForecast(predictions, fcBase) }
+    // ОСНОВНАЯ линия прогноза (micro_motion h=4 или фолбэк)
+    val fc = remember(predictions, fcBase) { expandForecast(predictions, fcBase, symbol) }
+
+    // ПОДТВЕРЖДАЮЩАЯ линия (orchestrator h=2) — рисуется тонким
+    // пунктиром. Нужна, чтобы пользователь видел, согласны ли
+    // модели между собой (см. SignalConfig.decide).
+    val confirmFc = remember(predictions, fcBase) {
+        val cfg = app.lavina.greta.data.SignalConfig.forSymbol(symbol)
+        if (cfg == null) emptyList()
+        else {
+            val conf = predictions.filter {
+                it.model.equals(cfg.confirmModel, ignoreCase = true) &&
+                    it.horizon == cfg.confirmHorizon
+            }
+            if (conf.isEmpty()) emptyList() else expandForecast(conf, fcBase, symbol)
+        }
+    }
 
     // ── ГРАНИЦЫ ВИДА (ЗАЩИТА ОТ ПАДЕНИЯ ПРИ ПОВОРОТЕ) ───────
     // ПАДЕНИЕ (найдено): при повороте экрана rememberSaveable
@@ -300,6 +318,8 @@ fun PriceChart(
             ) {
                 drawPrice(
                     all = all,
+                    symbol = symbol,
+                    confirmFc = confirmFc,
                     fc = fc,
                     breakouts = breakouts,
                     upcoming = upcoming,
@@ -375,7 +395,11 @@ fun PriceChart(
 
 private data class FcPoint(val t: Long, val med: Double, val lo: Double, val hi: Double)
 
-private fun expandForecast(preds: List<ForecastPoint>, candles: List<Candle>): List<FcPoint> {
+private fun expandForecast(
+    preds: List<ForecastPoint>,
+    candles: List<Candle>,
+    symbol: String = "",
+): List<FcPoint> {
     if (preds.isEmpty() || candles.isEmpty()) return emptyList()
 
     // ── ШАГ СВЕЧИ ИЗ ДАННЫХ ─────────────────────────────────
@@ -398,15 +422,32 @@ private fun expandForecast(preds: List<ForecastPoint>, candles: List<Candle>): L
         sqrt(rets.sumOf { (it - m) * (it - m) } / (rets.size - 1)).coerceAtLeast(1e-4)
     } else 0.002
 
-    // ── ВЫБОР МОДЕЛИ ДЛЯ ЛИНИИ ──────────────────────────────
-    // Приоритет: orchestrator (итог ансамбля) → ensemble →
-    // любая доступная. Раньше брали ТОЛЬКО "ensemble", и если
-    // сервер отдавал иные имена, рисовались ВСЕ модели вперемешку
-    // — линия превращалась в «частокол из 20 точек».
+    // ── ВЫБОР МОДЕЛИ ДЛЯ ЛИНИИ (09.12.2026) ─────────────────
+    // БЭКТЕСТ показал: micro_motion h=4 даёт NET +18.1% на BTC,
+    // ensemble — убыточен (−411%). Поэтому:
+    //   • ОСНОВНАЯ линия прогноза = micro_motion h=4 (PRIMARY);
+    //   • ПОДТВЕРЖДЕНИЕ = orchestrator h=2 (рисуется отдельным
+    //     пунктиром более тонким);
+    //   • ensemble больше НЕ используется как источник линии.
+    //
+    // Если конфигурации нет (новый актив) — прежний фолбэк.
     fun byModel(name: String) =
         preds.filter { it.model.equals(name, ignoreCase = true) }
 
-    val use = byModel("orchestrator")
+    val _cfg = app.lavina.greta.data.SignalConfig.forSymbol(symbol)
+
+    // Основная модель — только нужный горизонт
+    val primaryPreds = if (_cfg != null) {
+        byModel(_cfg.primaryModel).filter { it.horizon == _cfg.primaryHorizon }
+    } else emptyList()
+
+    // Подтверждение
+    val confirmPreds = if (_cfg != null) {
+        byModel(_cfg.confirmModel).filter { it.horizon == _cfg.confirmHorizon }
+    } else emptyList()
+
+    val use = primaryPreds
+        .ifEmpty { byModel("orchestrator") }
         .ifEmpty { byModel("ensemble") }
         .ifEmpty { byModel("statistical") }
         .ifEmpty { preds }
@@ -544,6 +585,8 @@ private fun visibleSlice(
 
 private fun DrawScope.drawPrice(
     all: List<Candle>,
+    symbol: String = "",
+    confirmFc: List<FcPoint> = emptyList(),
     fc: List<FcPoint>,
     breakouts: List<BreakoutMark>,
     upcoming: List<UpcomingBreakout>,
@@ -851,6 +894,25 @@ private fun DrawScope.drawPrice(
         )
         // Точки прогноза — тоже по координатам сервера
         for (p in fc) drawCircle(GretaColors.forecast, 3.2f, Offset(xOf(p.t), yOf(p.med)))
+    }
+
+    // ── ПОДТВЕРЖДАЮЩИЙ СИГНАЛ (orchestrator h=2) ─────────────
+    // Тонкий пунктир другим цветом. Если линии расходятся —
+    // это видно: модели не согласны, торговать рискованно.
+    if (confirmFc.size >= 2) {
+        val cmp = Path()
+        cmp.moveTo(xOf(confirmFc.first().t), yOf(confirmFc.first().med))
+        for (i in 1 until confirmFc.size) {
+            cmp.lineTo(xOf(confirmFc[i].t), yOf(confirmFc[i].med))
+        }
+        drawPath(
+            cmp,
+            GretaColors.accent.copy(alpha = 0.65f),
+            style = Stroke(1.3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 4f))),
+        )
+        for (p in confirmFc) {
+            drawCircle(GretaColors.accent.copy(alpha = 0.7f), 2.2f, Offset(xOf(p.t), yOf(p.med)))
+        }
     }
 
     // ── ЛИНИЯ ТРЕНДА MTF (09.12.2026) ────────────────────

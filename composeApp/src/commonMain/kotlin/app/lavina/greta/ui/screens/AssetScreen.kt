@@ -694,6 +694,7 @@ private fun MarketTab(
         // Главный график цены — основная высота
         PriceChart(
             candles = candlesForChart,
+            symbol = symbol,
             closedCandles = closedCandles,
             predictions = c?.predictions ?: emptyList(),
             breakouts = c?.breakouts ?: emptyList(),
