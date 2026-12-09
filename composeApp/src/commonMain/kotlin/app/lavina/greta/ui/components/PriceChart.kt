@@ -492,27 +492,40 @@ private fun expandForecast(
     }
     val lastT = lastClosedT
     val lastC = candles.last().c
-    val byStep = use
+    // ── КУМУЛЯТИВНАЯ ТРАЕКТОРИЯ (09.12.2026) ────────────────
+    // КРИТИЧЕСКИЙ ФИКС: сервер пишет `predicted_return` для
+    // КАЖДОГО шага отдельно (доходность одного шага).
+    // Раньше клиент делал `price = anchor * exp(ret)` — то есть
+    // учитывал ТОЛЬКО ОДИН шаг. Из-за этого h=6 давал почти ту же
+    // цену, что h=1, и линия рисовалась почти горизонтальной, а
+    // при большом ret — улетала не туда.
+    //
+    // ПРАВИЛЬНО: цена на шаге h = anchor * exp(СУММА ret[1..h]).
+    // Это накопленная доходность — реальная траектория.
+    val _stepEntries = use
         .filter { it.horizon > 0 }
         .groupBy { it.horizon }
         .toSortedMap()
-        .map { (h, group) ->
-            // Средняя доходность по всем записям этого шага —
-            // устойчивее, чем брать случайную.
-            val ret = group.map { it.predictedReturn }.average()
-            // ANCHOR — цена, от которой сервер считал прогноз.
-            // Она НЕ МЕНЯЕТСЯ при движении цены: это опорная
-            // точка прогноза, а не текущая цена.
-            val anchor = group.firstOrNull { it.anchorPrice > 0.0 }?.anchorPrice ?: lastC
-            // X — СТРОГО target_at сервера (он тоже неизменен).
-            // Если сервер не прислал — считаем от последней
-            // ЗАКРЫТОЙ свечи (стабильная величина).
-            val targetAt = group.firstOrNull { it.targetAt > 0 }?.targetAt
-                ?: (lastT + h * stepSecs)
-            val price = anchor * exp(ret)
-            val band = price * 2.0 * sigma * sqrt(h.toDouble())
-            FcPoint(targetAt, price, price - band, price + band)
-        }
+        .entries
+        .toList()
+    // Сначала — средняя доходность каждого шага
+    val _stepRets: List<Double> = _stepEntries.map { entry ->
+        entry.value.map { it.predictedReturn }.average().takeIf { it.isFinite() } ?: 0.0
+    }
+    // Затем — кумулятивная сумма по шагам
+    var _cum = 0.0
+    val byStep = _stepEntries.mapIndexed { idx, entry ->
+        val h = entry.key
+        val group = entry.value
+        _cum += _stepRets.getOrElse(idx) { 0.0 }
+        val anchor = group.firstOrNull { it.anchorPrice > 0.0 }?.anchorPrice ?: lastC
+        val targetAt = group.firstOrNull { it.targetAt > 0 }?.targetAt
+            ?: (lastT + h * stepSecs)
+        // ЦЕНА = anchor × exp(СУММА шагов до h)
+        val price = anchor * exp(_cum)
+        val band = price * 2.0 * sigma * sqrt(h.toDouble())
+        FcPoint(targetAt, price, price - band, price + band)
+    }
 
     // ── ТОЧКА СТАРТА ЛИНИИ = ANCHOR СЕРВЕРА ─────────────────
     // Между последней свечой и первой точкой прогноза рисуем
