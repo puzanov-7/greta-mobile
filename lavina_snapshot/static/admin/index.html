@@ -1,0 +1,1687 @@
+<!DOCTYPE html>
+<!-- GRETA v1.0 — Разметка админ-панели LAVINA
+     © ООО «КВАНТЪ» (LLC "KVANTT") · ИНН 5024262519 · ОГРН 1265000044748
+     watermark: GRETA/2026/KVANTT/7f3a9c1e -->
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="referrer" content="strict-origin-when-cross-origin">
+<title>Lavina — Админ-панель</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='none' stroke='%234a8aff' stroke-width='3.5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin/admin.css?v=2630">
+</head>
+<body>
+
+<a href="#mainContent" class="skip-link">Перейти к содержимому</a>
+
+<!-- ══════════════════ LOGIN ══════════════════ -->
+<div id="loginScreen" class="login-screen">
+    <form id="loginForm" class="login-form" autocomplete="on" novalidate>
+        <h1 class="login-title">LAVINA<span>admin</span></h1>
+        <label class="sr-only" for="loginUsername">Логин</label>
+        <input id="loginUsername" name="username" type="text" placeholder="Логин"
+               autocomplete="username" spellcheck="false" autocapitalize="off"
+               autocorrect="off" maxlength="64" required
+               aria-describedby="loginError">
+        <div class="password-wrap">
+            <label class="sr-only" for="loginPassword">Пароль</label>
+            <input id="loginPassword" name="password" type="password" placeholder="Пароль"
+                   autocomplete="current-password" maxlength="256" required
+                   aria-describedby="loginError">
+            <button type="button" id="togglePasswordBtn" class="password-toggle"
+                    aria-label="Показать пароль" aria-pressed="false">👁</button>
+        </div>
+        <button type="submit" class="btn primary">Войти</button>
+        <p id="loginError" class="error" role="alert" aria-live="polite"></p>
+    </form>
+</div>
+
+<!-- ══════════════════ ADMIN ══════════════════ -->
+<div id="adminScreen" hidden>
+    <header class="topbar">
+        <div class="brand">
+            <a class="lavina-badge" href="https://www.lavinadb.com" target="_blank"
+               rel="noopener noreferrer" title="LAVINA DB — гибридная база данных">
+                <img class="lavina-logo" src="/admin/lavina-logo.svg" alt="LAVINA" width="24" height="24" />
+                <span class="lavina-text">
+                    <span class="lavina-name">LAVINA DB v1.0.0</span>
+                    <span class="lavina-sub">Hybrid Rust database</span>
+                </span>
+            </a>
+        </div>
+        <div class="topbar-right">
+            <span id="adminUsername" class="username"></span>
+            <button type="button" id="logoutBtn">Выйти</button>
+        </div>
+    </header>
+
+    <div class="layout">
+        <nav class="sidebar" aria-label="Разделы админ-панели">
+            <a href="#dashboard"    data-section="dashboard">Дашборд</a>
+            <a href="#analytics"    data-section="analytics">Аналитика</a>
+            <a href="#database"     data-section="database">База данных</a>
+            <a href="#security-bi"  data-section="security-bi">Безопасность</a>
+            <a href="#consents"     data-section="consents">Согласия</a>
+            <a href="#contacts"     data-section="contacts">Контакты</a>
+            <a href="#audit"        data-section="audit">Аудит</a>
+            <a href="#sessions"     data-section="sessions">Сессии</a>
+            <a href="#account"      data-section="account">Аккаунт</a>
+        </nav>
+
+        <main id="mainContent" class="content">
+
+            <!-- ══════════ DASHBOARD ══════════ -->
+            <section id="section-dashboard" class="section">
+                <h2>Дашборд</h2>
+                <p class="hint">
+                    Метрики БД — реальные данные LAVINA. Посещения сайта GRETA
+                    (онлайн / просмотры / уникальные) собираются автоматически,
+                    скачивания и атаки не ведутся и показывают «—».
+                </p>
+
+                <div class="filter-row">
+                    <span class="filter-label">Период:</span>
+                    <div class="filter-tabs" id="rangeTabs">
+                        <button type="button" data-range="1d">24 часа</button>
+                        <button type="button" data-range="7d" class="active">7 дней</button>
+                        <button type="button" data-range="30d">30 дней</button>
+                        <button type="button" data-range="90d">90 дней</button>
+                        <button type="button" data-range="365d">Год</button>
+                    </div>
+                </div>
+
+                <div class="bi-grid">
+                    <div class="bi-block">
+                        <h3>Посещения: по дням</h3>
+                        <div class="chart-box" id="mainChartBox">
+                            <canvas id="mainChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="bi-block">
+                        <h3>Страницы: посещаемость</h3>
+                        <div class="chart-box"><canvas id="pagesRadarChart"></canvas></div>
+                    </div>
+                </div>
+
+                <!-- ══════════ ОПРОС ПОЛЬЗОВАТЕЛЕЙ ══════════
+                     НЕ зависит от переключателя периода: ответы
+                     копятся с момента включения GRETA, это
+                     накопительная статистика интереса аудитории. -->
+                <h3>Опрос пользователей (GRETA)
+                    <span class="muted" style="font-size:11px;font-weight:400;">
+                        · накопительно, вне периода</span>
+                </h3>
+                <div class="cards" id="surveyCards">
+                    <div class="card"><span class="card-label">Всего ответов</span><strong id="svTotal">—</strong></div>
+                    <div class="card"><span class="card-label">Другой таймфрейм — ДА</span><strong id="svTfYes" class="ok">—</strong></div>
+                    <div class="card"><span class="card-label">Другой таймфрейм — НЕТ</span><strong id="svTfNo" class="danger">—</strong></div>
+                    <div class="card"><span class="card-label">Другой объект анализа — ДА</span><strong id="svObjYes" class="ok">—</strong></div>
+                    <div class="card"><span class="card-label">Другой объект анализа — НЕТ</span><strong id="svObjNo" class="danger">—</strong></div>
+                    <div class="card"><span class="card-label">Готовы оплачивать — ДА</span><strong id="svPayYes" class="ok">—</strong></div>
+                    <div class="card"><span class="card-label">Готовы оплачивать — НЕТ</span><strong id="svPayNo" class="danger">—</strong></div>
+                </div>
+
+                <!-- ══════════ МЕТРИКИ ЗА ПЕРИОД ══════════
+                     Реагируют на переключатель 24ч/7д/30д/90д/год. -->
+                <h3>Активность
+                    <span class="muted" style="font-size:11px;font-weight:400;">
+                        · за выбранный период</span>
+                </h3>
+                <div class="cards" id="surveyMetrics">
+                    <div class="card"><span class="card-label">Онлайн</span>
+                        <strong id="ovOnline">—</strong></div>
+                    <div class="card"><span class="card-label">Просмотры</span>
+                        <strong id="ovViews">—</strong></div>
+                    <div class="card"><span class="card-label">Уникальные</span>
+                        <strong id="ovVisitors">—</strong></div>
+                    <div class="card"><span class="card-label">Конверсия</span>
+                        <strong id="ovConversion">—</strong></div>
+                    <div class="card"><span class="card-label">Атаки</span>
+                        <strong id="ovAttacks" class="danger">—</strong></div>
+                    <div class="card"><span class="card-label">Заблокировано IP</span>
+                        <strong id="ovBlocked">—</strong></div>
+                    <div class="card"><span class="card-label">Ср. время на странице</span>
+                        <strong id="ovAvgTime">—</strong></div>
+                    <div class="card"><span class="card-label">Сообщений в контакты</span>
+                        <strong id="ovContacts">—</strong></div>
+                    <div class="card"><span class="card-label">Популярный актив</span>
+                        <strong id="ovTopAsset">—</strong></div>
+                </div>
+
+                <div class="bi-grid">
+                    <div class="bi-block">
+                        <h3>Устройства</h3>
+                        <table class="data-table" id="ovDevicesTable">
+                            <thead><tr><th>Устройство</th><th class="num">Визитов</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <div class="bi-block">
+                        <h3>Источники трафика</h3>
+                        <table class="data-table" id="ovSourcesTable">
+                            <thead><tr><th>Источник</th><th class="num">Визитов</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+
+                <div class="greta-card" style="margin-top:14px;">
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <h3 style="margin:0;">Контроль приложений</h3>
+        <span class="muted" style="font-size:11.5px;">
+            онлайн-обновление каждые 30 с · <span id="appUpdatedAt">—</span>
+        </span>
+    </div>
+
+    <!-- ── 1. ПОИСК ПО ID (НАВЕРХУ) ── -->
+    <div style="background:#101e2e;border:1px solid #24405a;border-radius:10px;padding:12px;margin:12px 0;">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <h3 style="margin:0;white-space:nowrap;">Поиск по ID</h3>
+            <input type="number" id="appSearchInput" placeholder="введите ID приложения"
+                   style="flex:1;min-width:140px;background:#0a1622;border:1px solid #2a4a68;color:#e6f1ff;border-radius:6px;padding:8px 10px;font-size:13px;">
+            <button id="appSearchBtn" class="btn" style="background:#2a4a68;color:#e6f1ff;">Найти</button>
+            <button id="appSearchClear" class="btn" style="background:#1c3045;color:#8fa6bd;">Сброс</button>
+            <span id="appSearchHint" class="muted" style="font-size:11.5px;"></span>
+        </div>
+        <div id="appSearchSuggest" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;"></div>
+    </div>
+
+    <!-- ── 2. ПОЛНАЯ КАРТОЧКА ВЫБРАННОГО ПРИЛОЖЕНИЯ ── -->
+    <div id="appDetailFull" style="display:none;">
+        <div style="background:linear-gradient(160deg,#122236,#0d1a28);border:1px solid #2a4a68;border-radius:12px;padding:14px;margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+                <div>
+                    <div class="stat-label" style="font-size:10.5px;letter-spacing:1px;">ПРИЛОЖЕНИЕ</div>
+                    <div id="appDetailId" style="font-size:22px;font-weight:800;color:#7dd3fc;font-family:ui-monospace,monospace;">—</div>
+                </div>
+                <div id="appDetailStatus" style="font-size:13px;"></div>
+            </div>
+            <div id="appDetailKpi" class="bi-grid" style="grid-template-columns:repeat(6,1fr);"></div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+            <div style="background:#101e2e;border:1px solid #24405a;border-radius:10px;padding:12px;">
+                <h3 style="margin:0 0 10px;font-size:13px;">РАСХОД ТОКЕНОВ</h3>
+                <div id="appDetailUsage"></div>
+            </div>
+            <div style="background:#101e2e;border:1px solid #24405a;border-radius:10px;padding:12px;">
+                <h3 style="margin:0 0 10px;font-size:13px;">СЕССИИ И УСТРОЙСТВО</h3>
+                <div id="appDetailSessions"></div>
+            </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+            <div style="background:#101e2e;border:1px solid #24405a;border-radius:10px;padding:12px;">
+                <h3 style="margin:0 0 10px;font-size:13px;">СОБЫТИЯ</h3>
+                <div id="appDetailEvents"></div>
+            </div>
+            <div style="background:#101e2e;border:1px solid #24405a;border-radius:10px;padding:12px;">
+                <h3 style="margin:0 0 10px;font-size:13px;">ЖУРНАЛ ОТЛАДКИ</h3>
+                <div id="appDetailDebug" style="max-height:200px;overflow:auto;font-family:ui-monospace,monospace;font-size:11px;line-height:1.5;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── 3. НАЧИСЛЕНИЕ ТОКЕНОВ ── -->
+    <div style="background:#101e2e;border:1px solid #24405a;border-radius:10px;padding:12px;margin-bottom:14px;">
+        <h3 style="margin:0 0 8px;font-size:13px;">НАЧИСЛИТЬ ТОКЕНЫ</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input type="number" id="appTopupId" placeholder="ID"
+                   style="width:110px;background:#0a1622;border:1px solid #2a4a68;color:#e6f1ff;border-radius:6px;padding:8px 10px;font-size:13px;">
+            <input type="number" id="appTopupTokens" placeholder="токенов"
+                   style="width:110px;background:#0a1622;border:1px solid #2a4a68;color:#e6f1ff;border-radius:6px;padding:8px 10px;font-size:13px;">
+            <input type="text" id="appTopupNote" placeholder="примечание"
+                   style="flex:1;min-width:120px;background:#0a1622;border:1px solid #2a4a68;color:#e6f1ff;border-radius:6px;padding:8px 10px;font-size:13px;">
+            <button id="appTopupBtn" class="btn" style="background:#34D399;color:#0a1622;font-weight:600;">Начислить</button>
+        </div>
+        <div id="appTopupResult" class="muted" style="margin-top:8px;font-size:12px;"></div>
+    </div>
+
+    <!-- ── 4. KPI + ЖИВАЯ ГИСТОГРАММА ── -->
+    <div class="bi-grid" style="margin-bottom:14px;">
+        <div class="stat-card"><div class="stat-label">Онлайн</div><div class="stat-value" id="appActiveUsers">—</div><div class="stat-hint" id="appActiveHint">за 10 минут</div></div>
+        <div class="stat-card"><div class="stat-label">Токенов за сутки</div><div class="stat-value" id="appTokensDay">—</div><div class="stat-hint" id="appTokensHint">—</div></div>
+        <div class="stat-card"><div class="stat-label">Событий за сутки</div><div class="stat-value" id="appEventsDay">—</div><div class="stat-hint" id="appEventsHint">—</div></div>
+        <div class="stat-card"><div class="stat-label">Кэш</div><div class="stat-value" id="appCacheRate">—</div><div class="stat-hint" id="appCacheHint">—</div></div>
+    </div>
+
+    <div style="background:#101e2e;border:1px solid #24405a;border-radius:10px;padding:12px;margin-bottom:14px;">
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <h3 style="margin:0 0 10px;">Метрики приложений</h3>
+            <span class="muted" style="font-size:11px;">живая · обновление каждые 30 с</span>
+        </div>
+        <div id="appMetricsChart" style="width:100%;"></div>
+    </div>
+
+    <!-- ── 5. КАНАЛ СВЯЗИ ── -->
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px;">
+        <div class="stat-card"><div class="stat-label">Push: онлайн</div><div class="stat-value" id="appPushOnline">—</div></div>
+        <div class="stat-card"><div class="stat-label">Push: подписок</div><div class="stat-value" id="appPushSubs">—</div></div>
+        <div class="stat-card"><div class="stat-label">Кэш: попаданий</div><div class="stat-value" id="appCacheHit">—</div></div>
+        <div class="stat-card"><div class="stat-label">Debug-строк</div><div class="stat-value" id="appDebugLines">—</div></div>
+    </div>
+
+    <!-- ── 6. ЖУРНАЛ ── -->
+    <div style="display:flex;align-items:baseline;justify-content:space-between;margin:16px 0 6px;">
+        <h3 style="margin:0;">Журнал</h3>
+        <select id="appLogFilter" style="background:#0a1420;color:#8fa6bd;border:1px solid #24314c;border-radius:6px;padding:2px 6px;font-size:11px;">
+            <option value="">все уровни</option>
+            <option value="error">только ошибки</option>
+            <option value="warn">ошибки и предупреждения</option>
+        </select>
+    </div>
+    <div id="appDebugLog" style="max-height:220px;overflow:auto;font-family:ui-monospace,monospace;font-size:11px;background:#0a1420;padding:10px;border-radius:8px;border:1px solid #24314c;line-height:1.55;">
+        <div class="muted">Загрузка…</div>
+    </div>
+</div>
+            </section>
+
+            <!-- ══════════ ANALYTICS (BI) ══════════ -->
+            <section id="section-analytics" class="section" hidden>
+                <h2>Аналитика</h2>
+                <div class="filter-row" id="analyticsRangeRow">
+                    <button type="button" class="btn" data-analytics-range="1d">1 день</button>
+                    <button type="button" class="btn" data-analytics-range="7d">7 дней</button>
+                    <button type="button" class="btn" data-analytics-range="30d">30 дней</button>
+                    <button type="button" class="btn" data-analytics-range="90d">90 дней</button>
+                    <button type="button" class="btn" data-analytics-range="365d">Год</button>
+                </div>
+
+                <div class="cards" id="analyticsCards">
+                    <div class="card"><span class="card-label">Новостей в базе</span><strong id="anNews">—</strong></div>
+                    <div class="card"><span class="card-label">Токенов за период</span><strong id="anTokens">—</strong></div>
+                </div>
+
+                <h3>Расход токенов по подсистемам</h3>
+                <div class="bi-grid">
+                    <div class="chart-box"><canvas id="usageRoseChart"></canvas></div>
+                    <div class="chart-box"><canvas id="usageLineChart"></canvas></div>
+                </div>
+
+                <h3>Карта здоровья</h3>
+                <p class="muted" style="font-size:12px;margin:-4px 0 10px;">
+                    Паутинка из 5 осей: точность, опыт, вес в конкуренции (или рейтинг арены), надёжность и активность. Процент в центре — ДОЛЯ ЭФФЕКТИВНОСТИ внутри своей группы: модели с весами и остальные считаются раздельно (свой кворум в каждой группе). 👑 лидер группы, ⚔️ участник, ⚠️ штраф.</p>
+                <!-- host-контейнер без grid: внутри две независимые сетки -->
+                <div id="modelShapes">
+                    <div class="empty-state" id="modelShapesEmpty">Данные появятся после первых сверок с фактом</div>
+                </div>
+
+                <h3>Эффективность моделей</h3>
+                <table class="data-table" id="modelMetricsTable">
+                    <thead><tr>
+                        <th>Актив</th><th>Модель</th><th class="num">Точность</th>
+                        <th class="num">MAE</th><th class="num">RMSE</th>
+                        <th class="num">Проверок</th><th class="num">Токенов</th><th class="num">Опыт</th>
+                    </tr></thead>
+                    <tbody></tbody>
+                </table>
+                <p class="hint">
+                    Опыт — накопленная доля проверенных предсказаний относительно
+                    целевых 200 (100% = модель набрала статистику).
+                </p>
+
+                <h3 style="font-size:15px;color:#9fb6d0;margin-top:18px;">
+                    Самопроверки (без MAE/RMSE)
+                </h3>
+                <p class="hint" style="margin-top:0;">
+                    Модели, которые проверяют себя сами (лексикон, сентимент,
+                    пробой, микро-колебания): точность направления и токены,
+                    без метрик ошибки прогноза.
+                </p>
+                <table class="data-table" id="selfCheckTable">
+                    <thead><tr>
+                        <th title="Инструмент">Актив</th>
+                        <th title="Модель/подсистема, проверяющая себя">Модель</th>
+                        <th class="num" title="Для дайджеста — совокупный балл (направление + близость цены + коридор)">Балл</th>
+                        <th class="num" title="Доля верно предсказанного направления">Направление</th>
+                        <th class="num" title="Средняя ошибка до цели (дайджест)">Ошибка</th>
+                        <th class="num" title="Попадание в коридор дно…потолок (дайджест)">В коридоре</th>
+                        <th class="num" title="Число проверок за период">Проверок</th>
+                        <th class="num" title="Потрачено токенов на работу модели">Токенов</th>
+                        <th class="num" title="Опыт: объём выученного + качество самопроверок (0–100%)">Опыт</th>
+                    </tr></thead>
+                    <tbody></tbody>
+                </table>
+
+                <h3>Текущий торговый сигнал</h3>
+                <p class="hint" style="margin-top:-6px;">
+                    Логика 10.12.2026: sentiment BTC — торговая модель (h=2, порог 0.3, NET +11.5% VIP0). lightgbm/orchestrator — основные, sentiment — подтверждение. micro_motion ОТКЛЮЧЁН. Система торгует ТОЛЬКО когда сигнал сильнее порога. Автообновление каждые 30 секунд<b>micro_motion h=4</b> — основной сигнал,
+                    <b>orchestrator h=2</b> — подтверждение. Система торгует ТОЛЬКО когда сигнал
+                    сильнее порога. Автообновление каждые 30 секунд.
+                </p>
+                <div id="signalStatus" style="
+                    background:linear-gradient(160deg,#122236,#0d1a28);
+                    border:1px solid #24405a;border-radius:12px;padding:16px;margin:10px 0 14px;">
+                    <div class="muted">Загрузка сигнала…</div>
+                </div>
+
+                <h3>Честный бэктест — что было бы при торговле</h3>
+                <p class="hint" style="margin-top:-6px;">
+                    Здесь показано, что произошло бы, если торговать по прогнозу:
+                    <b>с учётом комиссии биржи и проскальзывания</b>. Это главный
+                    показатель доверия — не «точность», а деньги.
+                </p>
+                <div id="backtestCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin:10px 0 14px;"></div>
+                <table class="data-table" id="backtestTable">
+                    <thead><tr>
+                        <th>Актив</th><th>Модель</th>
+                        <th class="num" title="Число сделок за всю историю">Сделок</th>
+                        <th class="num" title="Доля верно предсказанного направления">Направление</th>
+                        <th class="num" title="PnL без учёта комиссий">Gross</th>
+                        <th class="num" title="PnL с комиссией и проскальзыванием">Net</th>
+                        <th class="num" title="Sharpe Ratio (годовой)">Sharpe</th>
+                        <th class="num" title="Sortino Ratio — учитывает только плохие отклонения">Sortino</th>
+                        <th class="num" title="Максимальная просадка">MaxDD</th>
+                        <th title="Используется ли модель в торговле">Статус</th>
+                        <th>Вердикт</th>
+                    </tr></thead>
+                    <tbody></tbody>
+                </table>
+                <p class="hint">
+                    <b>Gross</b> — прибыль без издержек. <b>Net</b> — после комиссии 0.04%×2 и проскальзывания 0.02%×2.
+                    Если Net отрицательный — стратегия убыточна на истории, и прогноз не следует использовать для торговли.<br>
+                    <b>Sharpe</b> &gt; 1 — приемлемо, &gt; 2 — хорошо, &lt; 0 — убыточно.
+                    <b>MaxDD</b> — максимальная просадка капитала.
+                </p>
+
+                <h3>Качество ансамбля</h3>
+                <table class="data-table" id="forecastMetricsTable">
+                    <thead><tr>
+                        <th>Актив</th><th>ТФ</th>
+                        <th class="num">Базовая линия</th>
+                        <th class="num">Направление</th>
+                        <th class="num">Скилл</th>
+                        <th class="num">MAE%</th><th class="num">RMSE%</th>
+                        <th class="num">Прогнозов</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+
+                <p class="hint">
+                    <b>Базовая линия</b> — насколько фактическая линия цены совпадала с
+                    наивным сценарием «всегда рост» (сколько раз рынок реально шёл вверх).<br>
+                    <b>Направление</b> — доля верно предсказанного направления ансамблем на горизонте.<br>
+                    <b>Скилл</b> = (направление − базовая линия)/(1 − базовая линия): &gt;0 —
+                    модель полезнее случая, ≈0 — не лучше угадывания. MAE/RMSE — в % от цены.
+                </p>
+                <p class="hint">
+                    Посещения сайта GRETA собираются автоматически: «онлайн»,
+                    «просмотры», «уникальные», устройства и источники — из реальных
+                    визитов. Расход токенов и качество аналитики — из моделей GRETA.
+                </p>
+
+            </section>
+
+            <!-- ══════════ БАЗА ДАННЫХ ══════════ -->
+            <section id="section-database" class="section" hidden>
+                <h2>База данных</h2>
+                <p class="hint">
+                    Мониторинг СУБД Лавина, таблицы, обслуживание и бэкапы.
+                    Период мониторинга выбирается в шапке страницы.
+                </p>
+
+                <h3>Мониторинг базы данных</h3>
+                <div class="db-monitor" id="databaseMonitor">
+                    <div class="db-health-layout">
+                        <div class="chart-box small" id="dbHealthChartBox">
+                            <canvas id="dbHealthChart"></canvas>
+                        </div>
+                        <div id="dbHealthVerdict" class="db-health-verdict">Загрузка диаграммы здоровья…</div>
+                    </div>
+                    <div class="db-monitor-body">
+                        <div class="db-kpis" id="dbKpis">
+                            <div class="db-kpi"><span class="db-kpi-label">Размер данных</span><strong id="dbSize">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">WAL</span><strong id="dbWal">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">На диске (snapshot)</span><strong id="dbSnapshot">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">Таблиц</span><strong id="dbTables">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">Запросов/с</span><strong id="dbOps">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">Чтение</span><strong id="dbRead">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">Запись</span><strong id="dbWrite">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">Отклик (avg)</span><strong id="dbLatency">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">p95</span><strong id="dbP95">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">Ошибок</span><strong id="dbErrors">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">Uptime</span><strong id="dbUptime">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">Всего записей</span><strong id="dbTotalRows">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">Файлы БД</span><strong id="dbFiles">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">Кэш занято</span><strong id="dbCacheUsed">—</strong></div>
+                            <div class="db-kpi"><span class="db-kpi-label">Кэш hit rate</span><strong id="dbCacheHit">—</strong></div>
+                            <button class="db-kpi db-clean-btn" data-disk-clean="events">
+                                <span class="db-kpi-label">🧹 Очистить</span>
+                                <strong>События</strong>
+                                <span class="db-kpi-sub">старше 30 дней</span>
+                            </button>
+                            <button class="db-kpi db-clean-btn" data-disk-clean="sessions">
+                                <span class="db-kpi-label">🔑 Очистить</span>
+                                <strong>Сессии</strong>
+                                <span class="db-kpi-sub">истёкшие 1 день</span>
+                            </button>
+                            <button class="db-kpi db-clean-btn" data-disk-clean="audit">
+                                <span class="db-kpi-label">📋 Очистить</span>
+                                <strong>Аудит</strong>
+                                <span class="db-kpi-sub">старше 90 дней</span>
+                            </button>
+                            <button class="db-kpi db-clean-btn" data-disk-clean="cache">
+                                <span class="db-kpi-label">🗄️ Очистить</span>
+                                <strong>Кэш и снимки</strong>
+                                <span class="db-kpi-sub">дисковый кэш</span>
+                            </button>
+                            <button class="db-kpi db-clean-btn db-clean-danger" id="wipeAllBtn"
+                                    title="Полностью удалить данные всех рабочих таблиц. Потребуется пароль.">
+                                <span class="db-kpi-label">💣 Очистить</span>
+                                <strong>Все таблицы</strong>
+                                <span class="db-kpi-sub">с паролем</span>
+                            </button>
+                            <!-- VACUUM: статичная карточка состояния сборки мусора.
+                                 Заменяет «Журнал репликации» — эти настройки уже есть
+                                 в блоке «Репликация» ниже. -->
+                            <div class="db-kpi" id="vacuumCard"
+                                 title="VACUUM физически удаляет MVCC-версии удалённых и обновлённых строк. Без него файлы table_*.pages растут от каждого UPDATE (ml_state, subsystem_metrics и т.п.)">
+                                <span class="db-kpi-label">🧹 VACUUM</span>
+                                <strong id="vacuumState">—</strong>
+                                <span class="db-kpi-sub" id="vacuumSub">каждый час · порог 20%</span>
+                            </div>
+                        </div>
+                        <div id="diskCleanResult" class="muted" style="font-size:12px;margin-top:10px;"></div>
+                    </div>
+                    <!-- ═══ РЕПЛИКАЦИЯ ═══ -->
+                <div class="bi-block" id="replicationBlock">
+                    <h3 title="Копирование данных с главного сервера (мастера) на резервный (ноду) в реальном времени">
+                        🔄 Репликация — резервная копия в реальном времени
+                    </h3>
+                    <p class="hint" title="Если главный сервер сломается, работа продолжится на резервном">
+                        Один сервер — <b>главный (мастер)</b>, второй — <b>резервный (нода)</b>.
+                        Всё, что записывается на главном, автоматически появляется на резервном
+                        с задержкой 1–3 секунды.
+                    </p>
+
+                    <!-- БОЛЬШОЙ СТАТУС + КАРТОЧКИ УПРАВЛЕНИЯ -->
+                    <div class="repl-hero" id="replStatusBox"
+                         title="Текущее состояние репликации: работает / остановлена / нет связи">
+                        <span class="repl-hero-icon" id="replDot">⏳</span>
+                        <div class="repl-hero-body">
+                            <div class="repl-hero-title" id="replStatusText">Проверяем…</div>
+                            <div class="repl-hero-sub" id="replStatusSub">Подождите секунду</div>
+                            <!-- Временное окно репликации: видно только когда связь OK.
+                                 Значение берётся из настроек (replCfgState.period). -->
+                            <!-- ДВА индикатора: фактический опрос реплики и
+                                 период, выбранный вручную в «Настройках». -->
+                            <div class="repl-hero-window" id="replWindow" hidden>
+                                <span class="repl-window-row" title="Интервал опроса реплики (технический)">
+                                    <span class="repl-window-text">опрос</span>
+                                    <strong id="replWindowValue">—</strong>
+                                    <span class="repl-window-note" id="replWindowNote"></span>
+                                </span>
+                                <span class="repl-window-row repl-window-row-2" title="Период синхронизации из настроек репликации">
+                                    <span class="repl-window-text">окно</span>
+                                    <strong id="replCfgWindowValue">—</strong>
+                                    <span class="repl-window-note" id="replCfgWindowNote"></span>
+                                </span>
+                            </div>
+                        </div>
+                        <div class="repl-hero-cards">
+                            <button type="button" class="repl-mini-card" id="replogToggleCard"
+                                    title="Включить или выключить журнал репликации. При выключении журнал обнуляется">
+                                <span class="rmc-icon" id="replogCardIcon">📜</span>
+                                <span class="rmc-title">Репликация</span>
+                                <span class="rmc-state" id="replogCardState">—</span>
+                            </button>
+                            <button type="button" class="repl-mini-card" id="replSettingsCard"
+                                    title="Что реплицируем и как часто">
+                                <span class="rmc-icon">⚙️</span>
+                                <span class="rmc-title">Настройки</span>
+                                <span class="rmc-state" id="replSettingsState">период</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- ═══ АВАРИЙНОЕ УПРАВЛЕНИЕ: GRETA + РЕЖИМ УЗЛА ═══ -->
+                    <div class="emergency-panel" id="emergencyPanel">
+                        <div class="emergency-head">
+                            <span class="emergency-icon">🛑</span>
+                            <div>
+                                <div class="emergency-title">Аварийное управление</div>
+                                <div class="emergency-sub">Остановите GRETA перед работой с бэкапом,
+                                    иначе её записи испортят восстановление</div>
+                            </div>
+                        </div>
+
+                        <div class="emergency-row">
+                            <div class="emergency-status">
+                                <span class="emergency-label">Сайт GRETA</span>
+                                <span class="emergency-badge" id="gretaStateBadge">проверяем…</span>
+                            </div>
+                            <div class="emergency-btns">
+                                <button type="button" class="em-btn em-btn-stop" id="gretaStopBtn"
+                                        title="Остановить сайт. БД останется доступной для бэкапа">
+                                    🛑 СТОП
+                                </button>
+                                <button type="button" class="em-btn em-btn-start" id="gretaStartBtn"
+                                        title="Запустить сайт обратно">
+                                    ▶ ПУСК
+                                </button>
+                                <button type="button" class="em-btn em-btn-restart" id="gretaRestartBtn"
+                                        title="Перезапустить сайт (10–40 секунд)">
+                                    ⟳ Перезапуск
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="emergency-row">
+                            <div class="emergency-status">
+                                <span class="emergency-label">Режим узла</span>
+                                <span class="emergency-badge" id="nodeModeBadge">—</span>
+                            </div>
+                            <div class="emergency-btns">
+                                <button type="button" class="em-btn em-btn-master" id="nodeMasterBtn"
+                                        title="Сделать этот сервер главным: репликация выключается, данные больше не перезаписываются">
+                                    👑 Стать мастером
+                                </button>
+                                <button type="button" class="em-btn em-btn-replica" id="nodeReplicaBtn"
+                                        title="Вернуть режим реплики: данные снова тянутся с главного сервера">
+                                    ⤓ Стать репликой
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="emergency-warn">
+                            ⚠️ <b>Порядок восстановления бэкапа:</b>
+                            1) СТОП сайта → 2) 🛑 Остановить репликацию →
+                            3) восстановить бэкап → 4) ▶ ПУСК сайта →
+                            5) ▶ Запустить репликацию (если нужна)
+                        </div>
+                    </div>
+
+                    <!-- ═══ МОДАЛКА: НАСТРОЙКИ РЕПЛИКАЦИИ ═══ -->
+                    <div class="bk-modal" id="replCfgModal" hidden>
+                        <div class="bk-modal-backdrop" data-replcfg-close></div>
+                        <div class="bk-modal-box">
+                            <div class="bk-modal-head">
+                                <h4>⚙️ Настройки репликации</h4>
+                                <button type="button" class="bk-modal-x" data-replcfg-close>✕</button>
+                            </div>
+                            <div class="bk-modal-body">
+                                <div class="acc-field">
+                                    <label title="Как часто реплика забирает изменения с главного">
+                                        Период репликации
+                                    </label>
+                                    <select id="replCfgPeriod" class="form-control">
+                                        <option value="300">5 минут</option>
+                                        <option value="1800">30 минут</option>
+                                        <option value="3600" selected>1 час</option>
+                                        <option value="21600">6 часов</option>
+                                        <option value="43200">12 часов</option>
+                                        <option value="86400">24 часа</option>
+                                        <option value="259200">3 дня</option>
+                                        <option value="604800">7 дней</option>
+                                        <option value="0">Полностью (без задержки)</option>
+                                    </select>
+                                </div>
+                                <div class="acc-field" style="margin-top:12px;">
+                                    <label title="Какие разделы данных передавать на резервный сервер">
+                                        Что реплицируем
+                                    </label>
+                                    <div id="replCfgSections" class="repl-cfg-sections">
+                                        <label class="repl-cfg-item">
+                                            <input type="checkbox" value="model_metrics" checked>
+                                            <span>Метрики моделей</span>
+                                        </label>
+                                        <label class="repl-cfg-item">
+                                            <input type="checkbox" value="predictions" checked>
+                                            <span>Прогнозы</span>
+                                        </label>
+                                        <label class="repl-cfg-item">
+                                            <input type="checkbox" value="news" checked>
+                                            <span>Новости и сентимент</span>
+                                        </label>
+                                        <label class="repl-cfg-item">
+                                            <input type="checkbox" value="analytics" checked>
+                                            <span>Аналитика</span>
+                                        </label>
+                                        <label class="repl-cfg-item">
+                                            <input type="checkbox" value="digest" checked>
+                                            <span>Дайджесты</span>
+                                        </label>
+                                        <label class="repl-cfg-item">
+                                            <input type="checkbox" value="arena" checked>
+                                            <span>Арена</span>
+                                        </label>
+                                        <label class="repl-cfg-item">
+                                            <input type="checkbox" value="breakout" checked>
+                                            <span>Пробои</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="bk-restore-info mt-3" id="replCfgInfo">
+                                    Журнал репликации: — операций
+                                </div>
+                            </div>
+                            <div class="bk-modal-foot">
+                                <button type="button" class="em-btn em-btn-restart" data-replcfg-close>Отмена</button>
+                                <button type="button" class="em-btn em-btn-master" id="replCfgSave">Сохранить</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ═══ МОДАЛКА: ОЧИСТКА ВСЕХ ТАБЛИЦ ═══ -->
+                    <div class="bk-modal" id="wipeModal" hidden>
+                        <div class="bk-modal-backdrop" data-wipe-close></div>
+                        <div class="bk-modal-box">
+                            <div class="bk-modal-head">
+                                <h4>💣 Очистка всех таблиц</h4>
+                                <button type="button" class="bk-modal-x" data-wipe-close>✕</button>
+                            </div>
+                            <div class="bk-modal-body">
+                                <div class="bk-restore-warn" style="margin-bottom:14px;">
+                                    ⚠️ Будут удалены <b>все рабочие данные</b>:
+                                    метрики, прогнозы, новости, события, контакты, аудит.<br>
+                                    <b>НЕ удаляются:</b> пароли админки, сессии, ID узла, лицензия.
+                                </div>
+                                <label class="emergency-label" for="wipePassword">
+                                    Введите пароль администратора:
+                                </label>
+                                <input type="password" id="wipePassword"
+                                       class="form-control mt-2" autocomplete="off"
+                                       placeholder="Пароль">
+                                <div class="bk-restore-info mt-3" id="wipeInfo">
+                                    Действие необратимо. Сделайте бэкап заранее.
+                                </div>
+                            </div>
+                            <div class="bk-modal-foot">
+                                <button type="button" class="em-btn em-btn-restart" data-wipe-close>
+                                    Отмена
+                                </button>
+                                <button type="button" class="em-btn em-btn-stop" id="wipeGo">
+                                    💣 Очистить всё
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ═══ МОДАЛКА: ЖУРНАЛ РЕПЛИКАЦИИ ═══ -->
+                    <div class="bk-modal" id="replogModal" hidden>
+                        <div class="bk-modal-backdrop" data-replog-close></div>
+                        <div class="bk-modal-box">
+                            <div class="bk-modal-head">
+                                <h4>📜 Журнал репликации</h4>
+                                <button type="button" class="bk-modal-x" data-replog-close>✕</button>
+                            </div>
+                            <div class="bk-modal-body">
+                                <div class="bk-restore-note">
+                                    Журнал хранит все изменения, которые передаются на резервный сервер.
+                                    При выключении журнал <b>не ведётся</b>, а все старые записи стираются.
+                                </div>
+                                <div class="emergency-row" style="border:0;">
+                                    <div class="emergency-status">
+                                        <span class="emergency-label">Журнал ведётся</span>
+                                        <label class="bk-conflict-check" style="margin:0;">
+                                            <input type="checkbox" id="replogEnabled">
+                                            <span>включён</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="emergency-row" id="replogRetRow">
+                                    <div class="emergency-status">
+                                        <label class="emergency-label" for="replogDays">
+                                            Период хранения (дней):
+                                        </label>
+                                    </div>
+                                    <input type="number" id="replogDays" min="1" max="3650"
+                                           class="form-control" style="max-width:120px;" value="30">
+                                </div>
+                                <div class="bk-restore-info" id="replogInfo">Загрузка…</div>
+                            </div>
+                            <div class="bk-modal-foot">
+                                <button type="button" class="em-btn em-btn-restart" data-replog-close>
+                                    Отмена
+                                </button>
+                                <button type="button" class="em-btn em-btn-master" id="replogSave">
+                                    Сохранить
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ═══ МОДАЛЬНОЕ ОКНО: ВОССТАНОВИТЬ БЭКАП ═══ -->
+                    <div class="bk-modal" id="bkRestoreModal" hidden>
+                        <div class="bk-modal-backdrop" data-bk-modal-close></div>
+                        <div class="bk-modal-box">
+                            <div class="bk-modal-head">
+                                <h4>♻ Восстановить из бэкапа</h4>
+                                <button type="button" class="bk-modal-x" data-bk-modal-close>✕</button>
+                            </div>
+                            <div class="bk-modal-body">
+                                <div class="bk-restore-id" id="bkRestoreId">—</div>
+                                <div class="bk-restore-info" id="bkRestoreInfo">Проверяем…</div>
+                                <div class="bk-restore-warn" style="margin-top:14px;">
+                                    ✅ <b>Сохранятся:</b> пароли админки, сессии, лицензия, ID узла.<br>
+                                    ⚠️ <b>Заменятся:</b> все рабочие данные из бэкапа.<br>
+                                    🔄 После восстановления сервис перезапустится.
+                                </div>
+                            </div>
+                            <div class="bk-modal-foot">
+                                <button type="button" class="em-btn em-btn-restart" data-bk-modal-close>Отмена</button>
+                                <button type="button" class="em-btn em-btn-master" id="bkRestoreGo">♻ Восстановить</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- КНОПКИ УПРАВЛЕНИЯ -->
+                    <div class="repl-actions" id="replActions">
+                        <button type="button" class="btn repl-btn repl-btn-start" id="replStartBtn"
+                                title="Начать копирование данных с главного сервера на этот">
+                            ▶ Запустить репликацию
+                        </button>
+                        <button type="button" class="btn repl-btn repl-btn-stop" id="replStopBtn"
+                                title="Полностью остановить копирование. Данные перестанут поступать">
+                            ■ Остановить репликацию
+                        </button>
+                        <button type="button" class="btn repl-btn repl-btn-refresh" id="replRefreshBtn"
+                                title="Обновить информацию о состоянии">
+                            ⟳ Обновить
+                        </button>
+                    </div>
+
+                    <!-- КАРТОЧКИ С ПОЯСНЕНИЯМИ -->
+                    <div class="repl-cards">
+                        <div class="repl-card" title="Какую роль выполняет этот сервер">
+                            <div class="repl-card-val" id="replRole">—</div>
+                            <div class="repl-card-label">Роль сервера</div>
+                            <div class="repl-card-hint">главный или резервный</div>
+                        </div>
+                        <div class="repl-card" title="Уникальный номер этого сервера в сети">
+                            <div class="repl-card-val mono" id="replNodeId">—</div>
+                            <div class="repl-card-label">Номер сервера</div>
+                            <div class="repl-card-hint">уникальный идентификатор</div>
+                        </div>
+                        <div class="repl-card" title="С каким сервером связан этот сервер">
+                            <div class="repl-card-val mono" id="replPartner">—</div>
+                            <div class="repl-card-label">Связан с</div>
+                            <div class="repl-card-hint">партнёрский сервер</div>
+                        </div>
+                        <div class="repl-card" title="Сколько изменений ожидает копирования">
+                            <div class="repl-card-val" id="replLag">—</div>
+                            <div class="repl-card-label">Отставание</div>
+                            <div class="repl-card-hint">0 = всё синхронно</div>
+                        </div>
+                    </div>
+
+                    <!-- ПОДРОБНОСТИ (свёрнуто) -->
+                    <details class="repl-details" id="replSettingsWrap">
+                        <summary title="Открыть расширенные настройки">
+                            ⚙️ Расширенные настройки
+                        </summary>
+                        <form id="replForm" class="account-form" novalidate
+                              style="margin-top:12px;" autocomplete="off">
+                            <label title="Адрес главного сервера, с которого забирать данные">
+                                Адрес главного сервера
+                                <small>например: http://192.168.22.6:8080</small>
+                                <input name="master_url" type="text" maxlength="200"
+                                       placeholder="http://192.168.22.6:8080">
+                            </label>
+                            <label title="Как часто проверять главный сервер на новые данные">
+                                Как часто проверять (секунды)
+                                <small>рекомендуется 3–5</small>
+                                <input name="poll_secs" type="number" min="2" max="300" value="3">
+                            </label>
+                            <label class="repl-toggle" title="Выключите, чтобы временно приостановить">
+                                <input type="checkbox" name="enabled" id="replEnabled">
+                                <span>
+                                    <b>Репликация включена</b><br>
+                                    <small>галочка = этот сервер забирает данные с главного</small>
+                                </span>
+                            </label>
+                            <div class="account-actions">
+                                <button type="submit" class="btn primary"
+                                        title="Сохранить настройки">Сохранить</button>
+                            </div>
+                        </form>
+                    </details>
+
+                    <!-- ПОЯСНЕНИЕ ДЛЯ НОВИЧКА -->
+                    <details class="repl-details">
+                        <summary title="Прочитать объяснение простыми словами">❓ Что это такое?</summary>
+                        <div class="repl-help">
+                            <p><b>Репликация</b> — это когда два сервера работают как одна команда.</p>
+                            <ul>
+                                <li><b>Главный сервер (мастер)</b> — сюда пишутся все данные</li>
+                                <li><b>Резервный сервер (нода)</b> — копия мастера, готова заменить</li>
+                            </ul>
+                            <p><b>Зачем нужно?</b></p>
+                            <ul>
+                                <li>Если главный сломается — переключаемся на резервный</li>
+                                <li>Данные не потеряются</li>
+                                <li>Можно читать данные с двух серверов одновременно</li>
+                            </ul>
+                            <p><b>Что значит «запустить» / «остановить»?</b></p>
+                            <ul>
+                                <li><b>▶ Запустить</b> — резервный начинает забирать данные с главного</li>
+                                <li><b>■ Остановить</b> — резервный перестаёт забирать (данные не удаляются!)</li>
+                                <li>Остановить можно в любой момент — ничего не сломается</li>
+                            </ul>
+                            <p><b>На каком сервере нажимать?</b><br>
+                            На <b>резервном (ноде)</b>. На главном репликация не нужна —
+                            он сам раздаёт данные.</p>
+                        </div>
+                    </details>
+                </div>
+
+                    <!-- ═══ БЭКАПЫ ═══════════════════════════════════════ -->
+                    <div class="backup-panel" id="backupPanel">
+                        <div class="backup-head">
+                            <h4>💾 Бэкапы базы данных</h4>
+                        </div>
+
+                        <!-- ═══ БОЛЬШИЕ КАРТОЧКИ ДЕЙСТВИЙ ═══ -->
+                        <div class="bk-action-grid">
+                            <button class="bk-action-card" id="backupRefreshBtn"
+                                title="Перечитать с сервера список бэкапов, статус и аудит">
+                                <span class="bk-ac-icon">↻</span>
+                                <span class="bk-ac-title">Обновить</span>
+                                <span class="bk-ac-sub" id="bkRefreshSub">список и статус</span>
+                            </button>
+                            <button class="bk-action-card" id="bkOpenSettingsBtn"
+                                title="Открыть настройки: профиль состава, интервал автосохранения, число копий">
+                                <span class="bk-ac-icon">⚙️</span>
+                                <span class="bk-ac-title">Настройки</span>
+                                <span class="bk-ac-sub">профиль, интервал, копии</span>
+                            </button>
+                            <button class="bk-action-card primary" id="backupCreateBtn"
+                                title="Создать бэкап СЕЙЧАС с профилем из настроек">
+                                <span class="bk-ac-icon">➕</span>
+                                <span class="bk-ac-title">Создать бэкап</span>
+                                <span class="bk-ac-sub">сейчас, по профилю</span>
+                            </button>
+                            <button class="bk-action-card" id="bkOpenRestoreBtn"
+                                title="Открыть окно восстановления: выбор даты и времени с точностью до секунды">
+                                <span class="bk-ac-icon">♻</span>
+                                <span class="bk-ac-title">Восстановить</span>
+                                <span class="bk-ac-sub">дата и время</span>
+                            </button>
+                        </div>
+
+                        <!-- Статус -->
+                        <div class="backup-status" id="backupStatus"><span class="muted">Загрузка статуса…</span></div>
+                        <div class="backup-kpis" id="backupKpis">
+                            <div class="backup-kpi"><span>Всего бэкапов</span><strong id="bkCount">—</strong></div>
+                            <div class="backup-kpi"><span>Общий размер</span><strong id="bkTotalSize">—</strong></div>
+                            <div class="backup-kpi"><span>Хранится (keep)</span><strong id="bkKeep">—</strong></div>
+                            <div class="backup-kpi"><span>Интервал</span><strong id="bkInterval">—</strong></div>
+                            <div class="backup-kpi"><span>Последний</span><strong id="bkLatest">—</strong></div>
+                            <button type="button" class="backup-kpi bk-kpi-btn" id="bkNodesBtn"
+                                title="Лимит узлов определяется лицензией. Текущая лицензия разрешает 1 узел-реплику. Нажмите, чтобы посмотреть детали.">
+                                <span>Разрешённые узлы 🔒</span>
+                                <strong id="bkNodes">Нода №1</strong>
+                                <small id="bkNodesHint" class="bk-kpi-hint">лицензия: до 1 узла</small>
+                            </button>
+                        </div>
+
+                        <!-- ═══ ИСТОЧНИК: список бэкапов + разметка ═══ -->
+                        <div class="bk-pane" id="bkPaneSource">
+                            <h5 class="backup-subtitle">Список бэкапов</h5>
+                            <table class="data-table backup-table" id="backupTable">
+                                <thead><tr>
+                                    <th>Дата и время</th><th class="num">Размер</th>
+                                    <th class="num">Файлов</th><th class="num">Таблиц</th>
+                                    <th>SHA-256</th><th>Действия</th>
+                                </tr></thead>
+                                <tbody></tbody>
+                            </table>
+                            <div class="backup-empty empty-state" id="backupEmpty" hidden>Бэкапов ещё нет</div>
+
+                            <h5 class="backup-subtitle">📂 Загрузить файл бэкапа (.lvnbak)</h5>
+                            <div class="bk-simple" style="margin-bottom:18px;">
+                                <div class="bk-simple-form" style="flex-direction:column;gap:10px;">
+                                    <input type="file" id="bkImportFile" accept=".lvnbak,.gz,.tar.gz"
+                                           class="form-control"
+                                           title="Выберите файл бэкапа, скачанный с другого сервера">
+                                    <input type="password" id="bkImportPassword" class="form-control"
+                                           placeholder="Пароль администратора" autocomplete="off"
+                                           title="Пароль администратора этого сервера">
+                                    <div style="display:flex;gap:8px;">
+                                        <button type="button" class="em-btn em-btn-master" id="bkImportBtn"
+                                                title="Загрузить выбранный файл в хранилище">
+                                            ⬆ Загрузить файл
+                                        </button>
+                                    </div>
+                                    <div id="bkImportResult" class="muted" style="font-size:12px;"></div>
+                                </div>
+                            </div>
+
+                            
+
+                            <div class="bk-hint" style="margin-top:8px;">
+                                📋 Все события (создание, передача, скачивание, удаление
+                                бэкапов) записываются в общий <b>раздел «Аудит»</b>.
+                            </div>
+
+                            <h5 class="backup-subtitle">🎨 Важность разделов</h5>
+                            <details class="bk-priority-details">
+                                <summary>
+                                    <span class="bk-prio-chip crit" title="Обязательно сохраняем, шифруется AES-256-GCM">🟢 Критично</span>
+                                    <span class="bk-prio-chip med" title="Рабочие данные без шифрования">🟡 Средне</span>
+                                    <span class="bk-prio-chip junk" title="Кэш/временное — в бэкап не включаем">🔴 Мусор</span>
+                                    <span class="bk-prio-count" id="bkPrioritySummary"></span>
+                                    <span class="bk-prio-arrow">▾ таблица</span>
+                                </summary>
+                                <div class="bk-priority-desc">
+                                    <b>🟢 Критично</b> — коммерческая тайна, шифруется AES-256-GCM<br>
+                                    <b>🟡 Средне</b> — рабочие данные, не тайна, без шифрования<br>
+                                    <b>🔴 Мусор</b> — кэш/временное, в бэкап не включаем
+                                </div>
+                                <table class="data-table bk-priority-table" id="bkPriorityTable">
+                                    <thead><tr><th></th><th>Таблица</th><th>Важность</th>
+                                        <th>Причина</th><th class="num">Строк</th></tr></thead>
+                                    <tbody></tbody>
+                                </table>
+                            </details>
+                        </div>
+                    </div>
+
+
+
+
+
+
+                <div id="dbMonitorStatus" class="empty-state">Загрузка метрик базы данных…</div>
+                </div>
+
+            </section>
+
+            <!-- ══════════ SECURITY (BI) ══════════ -->
+            <section id="section-security-bi" class="section" hidden>
+                <h2>Безопасность</h2>
+                <p class="hint">
+                    Реальные события детектора по публичному сайту и активные сессии.
+                    Автоблок не затрагивает админку. Если событий нет — таблицы пустые,
+                    это не заглушка, а отсутствие инцидентов.
+                </p>
+
+                <div class="chart-box" id="securityChartBox">
+                    <canvas id="securityChart"></canvas>
+                </div>
+
+                <h3>Топ сработавших правил</h3>
+                <table class="data-table" id="securityTable">
+                    <thead>
+                        <tr><th>Правило</th><th>Уровень</th>
+                            <th class="num">События</th><th class="num">Уник. IP</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+
+                <h3>Активные IP</h3>
+                <table class="data-table" id="activeIpsTable">
+                    <thead>
+                        <tr><th>IP</th><th>Страна</th><th class="num">Запросы</th>
+                            <th>Последний визит</th><th>UA</th><th>Действие</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+
+                <!-- ═══ КОНСОЛЬ (объединена с безопасностью) ═══ -->
+                <h3 style="margin-top:24px;">🖥 Консоль (Live Logs)</h3>
+                <div class="console-controls">
+                    <input id="consoleFilter" type="search" placeholder="Фильтр по тексту…"
+                           aria-label="Фильтр строк консоли">
+                    <button type="button" id="consolePauseBtn" aria-pressed="false">⏸ Пауза</button>
+                    <button type="button" id="consoleClearBtn">Очистить</button>
+                    <button type="button" id="consoleExportBtn">💾 Экспорт</button>
+                    <button type="button" id="consoleTestBtn">Проверить поток</button>
+                    <button type="button" id="consoleReconnectBtn">Переподключить</button>
+                    <span id="consoleStatus" class="console-status">отключено</span>
+                </div>
+                <div class="console-history-bar">
+                    <span class="chb-label">📜 История (journald):</span>
+                    <select id="consoleHistorySince" title="За какой период загрузить">
+                        <option value="15m">15 минут</option>
+                        <option value="1h" selected>1 час</option>
+                        <option value="6h">6 часов</option>
+                        <option value="24h">24 часа</option>
+                        <option value="7d">7 дней</option>
+                    </select>
+                    <select id="consoleHistoryUnit" title="Источник">
+                        <option value="all" selected>Лавина + GRETA</option>
+                        <option value="lavina">только Лавина</option>
+                        <option value="greta">только GRETA</option>
+                    </select>
+                    <select id="consoleHistoryLevel" title="Уровень">
+                        <option value="" selected>все уровни</option>
+                        <option value="warn">WARN и выше</option>
+                        <option value="error">только ERROR</option>
+                    </select>
+                    <button type="button" id="consoleHistoryBtn"
+                        title="Загрузить прошлые логи из journald (доступны после перезапуска)">⏪ Загрузить</button>
+                    <span id="consoleHistoryInfo" class="chb-info"></span>
+                </div>
+                <div class="console-level-filters">
+                    <button type="button" data-console-level="error" class="lv error">ERROR</button>
+                    <button type="button" data-console-level="warn" class="lv warn">WARN</button>
+                    <button type="button" data-console-level="threat" class="lv threat">THREAT</button>
+                    <button type="button" data-console-level="db" class="lv db">DB</button>
+                    <button type="button" data-console-level="bot_ranges" class="lv bot">BOT_RANGES</button>
+                    <button type="button" data-console-level="" class="lv all active">Все</button>
+                </div>
+                <div class="console-source-filters">
+                    <span class="src-label">Источник:</span>
+                    <button type="button" data-console-source="" class="src all active">Все</button>
+                    <button type="button" data-console-source="lavina" class="src lv">🗄 Лавина</button>
+                    <button type="button" data-console-source="greta" class="src gr">🧠 GRETA</button>
+                    <span class="src-legend">
+                        <span class="dot-gr"></span> GRETA (Python)
+                        <span class="dot-lv"></span> Лавина (СУБД)
+                    </span>
+                </div>
+                <div id="consoleOutput" class="console-output" role="log" aria-live="polite"
+                     aria-label="Живой поток логов">
+                    <div class="empty">Подключение к логам…</div>
+                </div>
+                <p class="hint">
+                    История не пишется на диск: это live-поток в памяти.
+                    Долговременные логи — <code>journalctl -u lavina</code>.
+                </p>
+            </section>
+
+            <!-- ══════════ NEWS ══════════ -->
+
+            <!-- ══════════ ARTIFACTS ══════════ -->
+
+            <!-- ══════════ CONTACTS ══════════ -->
+            <section id="section-contacts" class="section" hidden>
+                <h2>Контакты</h2>
+                <p class="section-hint">Нажмите на строку или кнопку «Открыть», чтобы прочитать сообщение полностью.</p>
+                <div class="filter-row">
+                    <input type="search" id="messagesFilter" placeholder="Поиск по имени, e-mail, теме">
+                    <select id="contactsSort">
+                        <option value="date_desc">Сначала новые</option>
+                        <option value="date_asc">Сначала старые</option>
+                        <option value="name_asc">По имени (А–Я)</option>
+                        <option value="subject_asc">По теме (А–Я)</option>
+                    </select>
+                    <button type="button" class="btn" id="contactsRefresh">Обновить</button>
+                </div>
+                <table class="data-table" id="contactsTable">
+                    <thead>
+                        <tr><th>Дата</th><th>Имя</th><th>Email</th><th>Тема</th>
+                            <th>Сообщение</th><th>Действия</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </section>
+
+            <!-- ══════════ CONSENTS ══════════ -->
+
+            <!-- ══════════ CONSOLE ══════════ -->
+            <section id="section-consents" class="section" hidden>
+                <h2>Согласия (152-ФЗ)</h2>
+                <p class="hint">
+                    Журнал согласий на обработку персональных данных. Хранятся только
+                    псевдонимные идентификаторы: cookie-идентификатор, хеш IP и
+                    user-agent — данных, позволяющих идентифицировать личность, нет.
+                    По обращению субъекта согласие можно отозвать или удалить вместе
+                    со связанными данными.
+                </p>
+                <div class="filter-row">
+                    <input type="search" id="consentSearch" placeholder="Поиск по e-mail"
+                           style="max-width:260px">
+                    <button type="button" class="btn" id="consentSearchBtn">Найти</button>
+                    <button type="button" class="btn" id="consentResetBtn">Сбросить</button>
+                </div>
+                <table class="data-table" id="consentsTable">
+                    <thead>
+                        <tr><th>ID</th><th>Тип</th><th>E-mail</th><th>Субъект</th><th>Форма</th>
+                            <th>Версия</th><th>Дата</th><th>Статус</th><th>Действия</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </section>
+
+            <!-- ══════════ AUDIT ══════════ -->
+            <section id="section-audit" class="section" hidden>
+                <h2>Аудит</h2>
+                <div class="filter-row">
+                    <input id="auditFilter" type="search" placeholder="Фильтр: действие, админ, ip_hash">
+                    <button type="button" id="auditFilterBtn" class="btn">Применить</button>
+                </div>
+                <div class="audit-note">
+                    <b>🔒 Конфиденциальность IP.</b>
+                    В журнале IP хранится <b>только хэшем</b> SHA-256 (GDPR — нельзя
+                    восстановить из хэша напрямую). Для расследования нажмите на хэш —
+                    система подберёт IP, если он заходил на сайт за последние 30 дней.
+                    <br>
+                    <b>Время</b> фиксируется с точностью до секунды (UTC).
+                </div>
+                <div class="audit-actions">
+                    <button type="button" class="btn" id="auditExportBtn"
+                        title="Выгрузить полный журнал в JSON для внешнего аудита">💾 Экспорт журнала</button>
+                </div>
+                <table class="data-table" id="auditTable">
+                    <thead>
+                        <tr><th>Дата (UTC)</th><th>Админ</th><th>Действие</th><th>Объект</th>
+                            <th>payload</th><th>IP</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </section>
+
+            <!-- ══════════ SESSIONS ══════════ -->
+            <section id="section-sessions" class="section" hidden>
+                <h2>Сессии</h2>
+                <div class="audit-note">
+                    <b>🔒 IP сессий.</b> Хранится только хэшем. Нажмите на хэш,
+                    чтобы расшифровать — потребуется пароль администратора,
+                    факт расшифровки попадёт в журнал аудита.
+                </div>
+                <table class="data-table" id="sessionsTable">
+                    <thead>
+                        <tr><th>Префикс</th><th>Админ</th><th>Создана</th>
+                            <th>Активность</th><th>IP</th><th>UA</th><th></th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </section>
+
+            <!-- ══════════ ACCOUNT ══════════ -->
+            <section id="section-account" class="section" hidden>
+                <h2 title="Управление вашей учётной записью и доступом к админке">Аккаунт</h2>
+                <p class="hint" title="Все изменения применяются сразу">
+                    Ваша учётная запись, идентификация сервера и права доступа.
+                    Наведите курсор на <b>?</b> для пояснений.
+                </p>
+
+                <!-- ── БЛОК 1: ТЕКУЩИЕ ДАННЫЕ ── -->
+                <div class="acc-card">
+                    <div class="acc-card-head">
+                        <span class="acc-icon" title="Кто вы в системе">👤</span>
+                        <div>
+                            <div class="acc-card-title">Текущая учётная запись</div>
+                            <div class="acc-card-sub">Вы вошли как</div>
+                        </div>
+                    </div>
+                    <div class="acc-kpis">
+                        <div class="acc-kpi" title="Должность вместо логина — для безопасности">
+                            <div class="acc-kpi-val" id="accountUsername">—</div>
+                            <div class="acc-kpi-label">Должность</div>
+                        </div>
+                        <div class="acc-kpi" title="Когда последний раз менялись логин или пароль">
+                            <div class="acc-kpi-val acc-kpi-small" id="accountUpdated">—</div>
+                            <div class="acc-kpi-label">Изменено</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── ЛИЦЕНЗИЯ ── -->
+                <div class="acc-card" id="licenseCard">
+                    <div class="acc-card-head">
+                        <span class="acc-icon" title="Лицензия этого сервера">📜</span>
+                        <div>
+                            <div class="acc-card-title">Лицензия</div>
+                            <div class="acc-card-sub">Ключ активирует работу сервера</div>
+                        </div>
+                    </div>
+
+                    <div class="acc-kpis" style="margin-bottom:10px;">
+                        <div class="acc-kpi" title="Уникальный ID этой установки (привязан к операционной системе)">
+                            <div class="acc-kpi-val acc-kpi-small" id="licOsId">—</div>
+                            <div class="acc-kpi-label">ID установки</div>
+                        </div>
+                        <div class="acc-kpi" title="Версия LAVINA на этом сервере">
+                            <div class="acc-kpi-val acc-kpi-small" id="licVersion">—</div>
+                            <div class="acc-kpi-label">Версия</div>
+                        </div>
+                        <div class="acc-kpi" title="Срок действия лицензии. Бессрочная — не истекает">
+                            <div class="acc-kpi-val acc-kpi-small" id="licExpires">—</div>
+                            <div class="acc-kpi-label">Действует до</div>
+                        </div>
+                        <div class="acc-kpi" title="Кому выдан ключ">
+                            <div class="acc-kpi-val acc-kpi-small" id="licLicensee">—</div>
+                            <div class="acc-kpi-label">Лицензиат</div>
+                        </div>
+                    </div>
+
+                    <div id="licStateBanner" class="lic-banner lic-banner-none" hidden>
+                        ⚠️ <b>Лицензия не установлена.</b> Доступны только этот раздел,
+                        смена логина/пароля и ввод ключа. Остальные разделы закрыты.
+                    </div>
+
+                    <div class="acc-field" style="margin-top:10px;">
+                        <label for="licKeyInput" title="Вставьте ключ целиком, начиная с LVN-">
+                            Лицензионный ключ (LVN-…)
+                        </label>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <input type="password" id="licKeyInput" class="form-control"
+                                   placeholder="LVN-…" autocomplete="off"
+                                   title="Ключ выдаётся владельцем продукта. Хранится в файле license.key">
+                            <button type="button" class="em-btn" id="licToggleBtn"
+                                    title="Показать или скрыть ключ">👁</button>
+                            <button type="button" class="em-btn em-btn-master" id="licApplyBtn"
+                                    title="Проверить и активировать ключ">💾 Применить</button>
+                        </div>
+                        <div class="acc-hint" style="margin-top:6px;">
+                            Ключ хранится в файле <code>license.key</code> и не отображается
+                            после сохранения. Забыли — обратитесь к владельцу продукта.
+                        </div>
+                    </div>
+                    <div id="licResult" class="acc-hint" style="margin-top:8px;"></div>
+                </div>
+
+                <!-- ── БЛОК 2: СМЕНА ЛОГИНА/ПАРОЛЯ ── -->
+                <div class="acc-card">
+                    <div class="acc-card-head">
+                        <span class="acc-icon" title="Сменить логин или пароль">🔑</span>
+                        <div>
+                            <div class="acc-card-title">Смена логина и пароля</div>
+                            <div class="acc-card-sub" title="Все открытые сессии закроются — войти заново придётся на всех устройствах">
+                                ⚠ После сохранения потребуется войти заново
+                            </div>
+                        </div>
+                    </div>
+
+                    <form id="credentialsForm" class="acc-form" novalidate autocomplete="off">
+                        <div class="acc-field" title="Нужен для подтверждения, что это именно вы">
+                            <label>Текущий пароль</label>
+                            <input name="current_password" type="password"
+                                   autocomplete="current-password" required
+                                   placeholder="••••••••••••">
+                        </div>
+                        <div class="acc-grid-2">
+                            <div class="acc-field" title="Логин для входа в админку. 3–64 символа: латиница, цифры, _ - .">
+                                <label>Новый логин</label>
+                                <input name="new_username" type="text"
+                                       autocomplete="username" minlength="3" maxlength="64" required
+                                       placeholder="admin">
+                                <small>3–64 символа: a-z, 0-9, _ - .</small>
+                            </div>
+                            <div class="acc-field" title="Минимум 12 символов. Рекомендуется смесь букв, цифр и символов">
+                                <label>Новый пароль</label>
+                                <input name="new_password" type="password"
+                                       autocomplete="new-password" minlength="12" required
+                                       placeholder="••••••••••••">
+                                <small id="passwordMinHint">минимум 12 символов</small>
+                            </div>
+                        </div>
+                        <div class="acc-field" title="Должен совпадать с новым паролем">
+                            <label>Повторите новый пароль</label>
+                            <input name="confirm_password" type="password"
+                                   autocomplete="new-password" minlength="12" required
+                                   placeholder="••••••••••••">
+                        </div>
+                        <div class="acc-actions">
+                            <button type="submit" class="btn primary acc-btn"
+                                    title="Сменить логин и пароль (все сессии закроются)">
+                                💾 Сохранить изменения
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- ── БЛОК 3: ИДЕНТИФИКАЦИЯ СЕРВЕРА ── -->
+                <div class="acc-card" id="nodeIdentityBlock">
+                    <div class="acc-card-head">
+                        <span class="acc-icon" title="Уникальный номер этого сервера">🆔</span>
+                        <div>
+                            <div class="acc-card-title">Идентификация сервера</div>
+                            <div class="acc-card-sub" title="Лицензионный ключ не показывается — он хранится офлайн">
+                                Номер для связи с другими серверами
+                            </div>
+                        </div>
+                    </div>
+                    <div class="acc-kpis">
+                        <div class="acc-kpi" title="Публичный номер узла, например LVN-M-9E88-D1DC">
+                            <div class="acc-kpi-val acc-kpi-mono" id="nodeIdValue">—</div>
+                            <div class="acc-kpi-label">Номер узла</div>
+                        </div>
+                        <div class="acc-kpi" title="Мастер раздаёт данные, нода принимает">
+                            <div class="acc-kpi-val" id="nodeRoleValue">—</div>
+                            <div class="acc-kpi-label">Роль</div>
+                        </div>
+                        <div class="acc-kpi" title="Человекочитаемое имя для удобства">
+                            <div class="acc-kpi-val" id="nodeNameValue">—</div>
+                            <div class="acc-kpi-label">Имя</div>
+                        </div>
+                        <div class="acc-kpi" title="Номер второго сервера в паре мастер↔нода">
+                            <div class="acc-kpi-val acc-kpi-mono" id="nodePartnerValue">—</div>
+                            <div class="acc-kpi-label">Партнёр</div>
+                        </div>
+                    </div>
+
+                    <details class="acc-details">
+                        <summary title="Открыть форму изменения роли и партнёра">
+                            ✏️ Изменить роль / имя / партнёра
+                        </summary>
+                        <form id="nodeForm" class="acc-form" novalidate autocomplete="off">
+                            <div class="acc-field" title="Мастер — источник данных; Нода — принимает данные">
+                                <label>Роль сервера</label>
+                                <select name="role" id="nodeRoleSelect">
+                                    <option value="master">👑 Мастер (источник)</option>
+                                    <option value="replica">🛡 Нода (приёмник)</option>
+                                </select>
+                            </div>
+                            <div class="acc-grid-2">
+                                <div class="acc-field" title="Для людей: «Москва-1», «Резерв-СПб»">
+                                    <label>Имя узла</label>
+                                    <input name="display_name" type="text" maxlength="64"
+                                           placeholder="Москва-1">
+                                </div>
+                                <div class="acc-field" title="Номер второго сервера, например LVN-M-XXXX-XXXX">
+                                    <label>Номер партнёра</label>
+                                    <input name="paired_with" type="text" maxlength="32"
+                                           placeholder="LVN-M-XXXX-XXXX">
+                                </div>
+                            </div>
+                            <div class="acc-actions">
+                                <button type="submit" class="btn primary acc-btn"
+                                        title="Сохранить параметры узла">💾 Сохранить</button>
+                            </div>
+                        </form>
+                    </details>
+                </div>
+
+                <!-- ── БЛОК 4: ПОЛЬЗОВАТЕЛИ ── -->
+                <div class="acc-card" id="usersBlock">
+                    <div class="acc-card-head">
+                        <span class="acc-icon" title="Управление доступом других людей">👥</span>
+                        <div>
+                            <div class="acc-card-title">Пользователи админки</div>
+                            <div class="acc-card-sub" title="Каждому пользователю выдаются только нужные страницы">
+                                У каждого — свои права доступа
+                            </div>
+                        </div>
+                    </div>
+
+                    <table class="data-table acc-table" id="usersTable">
+                        <thead><tr>
+                            <th title="Должность вместо логина">Должность</th>
+                            <th title="Какие разделы видит пользователь">Доступ</th>
+                            <th title="Когда создан">Создан</th>
+                            <th title="Активен или заблокирован">Статус</th>
+                            <th></th>
+                        </tr></thead>
+                        <tbody></tbody>
+                    </table>
+
+                    <details class="acc-details">
+                        <summary title="Добавить нового пользователя админки">
+                            ➕ Добавить пользователя
+                        </summary>
+                        <form id="userCreateForm" class="acc-form" novalidate autocomplete="off">
+                            <div class="acc-grid-2">
+                                <div class="acc-field" title="Отображается вместо логина — для безопасности">
+                                    <label>Должность</label>
+                                    <input name="display_title" type="text" maxlength="64"
+                                           placeholder="Менеджер по продажам" required>
+                                </div>
+                                <div class="acc-field" title="Логин для входа: 3–32 символа">
+                                    <label>Логин</label>
+                                    <input name="username" type="text" autocomplete="off"
+                                           minlength="3" maxlength="32"
+                                           placeholder="manager01" required>
+                                </div>
+                            </div>
+                            <div class="acc-grid-2">
+                                <div class="acc-field" title="Минимум 12 символов">
+                                    <label>Пароль</label>
+                                    <input name="password" type="password"
+                                           autocomplete="new-password" minlength="12" required>
+                                </div>
+                                <div class="acc-field" title="Должен совпадать с паролем">
+                                    <label>Повторите пароль</label>
+                                    <input name="password_confirm" type="password"
+                                           autocomplete="new-password" minlength="12" required>
+                                </div>
+                            </div>
+                            <div class="user-pages-box" id="userPagesBox">
+                                <div class="user-pages-title" title="Отметьте разделы, к которым будет доступ">
+                                    Доступные страницы:
+                                </div>
+                                <div class="user-pages-grid" id="userPagesGrid"></div>
+                            </div>
+                            <div class="acc-actions">
+                                <button type="submit" class="btn primary acc-btn"
+                                        title="Создать пользователя с выбранными правами">
+                                    ➕ Создать пользователя
+                                </button>
+                            </div>
+                        </form>
+                    </details>
+                </div>
+            </section>
+
+            <!-- ═══ ПОДВАЛ ═══ -->
+            <footer class="admin-footer">
+                <div class="af-row">
+                    <span class="af-owner">ООО «КВАНТЪ» (KVANTT LLC)</span>
+                    <span class="af-sep">·</span>
+                    <span>ИНН 5024262519</span>
+                    <span class="af-sep">·</span>
+                    <span>ОГРН 1265000044748</span>
+                </div>
+                <div class="af-row af-links">
+                    <a href="https://www.lavinadb.com" target="_blank" rel="noopener noreferrer">
+                        www.lavinadb.com</a>
+                    <span class="af-sep">·</span>
+                    <a href="mailto:cp@lavinadb.com">cp@lavinadb.com</a>
+                </div>
+            </footer>
+        </main>
+    </div>
+
+            <!-- ═══ МОДАЛЬНЫЕ ОКНА (верхний уровень — работают из ЛЮБОЙ секции) ═══ -->
+                    <!-- ═══ МОДАЛЬНОЕ: РАСШИФРОВКА IP ═══ -->
+                    <div class="bk-modal-overlay bk-del-modal" id="ipDecodeModal" hidden>
+                        <div class="bk-modal" role="dialog" aria-modal="true">
+                            <div class="bk-modal-head">
+                                <h4>🔓 Расшифровка IP-адреса</h4>
+                                <button class="bk-modal-x" data-bk-close title="Закрыть">✕</button>
+                            </div>
+                            <div class="bk-modal-body">
+                                <div class="bk-del-warn" style="color:#fcd34d;background:rgba(251,191,36,.08);border-color:#6b5a2a;">
+                                    ⚠️ Операция с персональными данными.<br>
+                                    Хэш: <b id="ipDecodeHash">—</b><br>
+                                    Подтвердите паролем администратора. Факт расшифровки
+                                    будет записан в журнал аудита.
+                                </div>
+                                <label class="bk-field">Пароль администратора
+                                    <input id="ipDecodePassword" type="password"
+                                        placeholder="••••••••" autocomplete="current-password" />
+                                </label>
+                                <div class="bk-del-err" id="ipDecodeError"></div>
+                                <div class="bk-modal-actions">
+                                    <button class="btn" data-bk-close title="Отмена">Отмена</button>
+                                    <button class="btn btn-primary" id="ipDecodeConfirmBtn"
+                                        title="Расшифровать IP">🔓 Расшифровать</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- ═══ МОДАЛЬНОЕ: УДАЛЕНИЕ БЭКАПА ═══ -->
+                    <div class="bk-modal-overlay bk-del-modal" id="bkDeleteModal" hidden>
+                        <div class="bk-modal" role="dialog" aria-modal="true">
+                            <div class="bk-modal-head">
+                                <h4>🗑 Удаление бэкапа</h4>
+                                <button class="bk-modal-x" data-bk-close title="Закрыть">✕</button>
+                            </div>
+                            <div class="bk-modal-body">
+                                <div class="bk-del-warn">
+                                    ⚠️ Действие необратимо.<br>
+                                    Бэкап: <b id="bkDelTarget">—</b><br>
+                                    Для подтверждения введите пароль администратора.
+                                </div>
+                                <label class="bk-field">Пароль администратора
+                                    <input id="bkDelPassword" type="password"
+                                        placeholder="••••••••" autocomplete="current-password"
+                                        title="Пароль вашей учётной записи администратора" />
+                                </label>
+                                <label class="bk-del-all">
+                                    <input type="checkbox" id="bkDelAll">
+                                    <span>Удалить <b>ВСЕ</b> бэкапы (не только этот)</span>
+                                </label>
+                                <div class="bk-del-err" id="bkDelError"></div>
+                                <div class="bk-modal-actions">
+                                    <button class="btn" data-bk-close title="Отмена">Отмена</button>
+                                    <button class="btn btn-primary danger" id="bkDelConfirmBtn"
+                                        title="Удалить бэкап навсегда">🗑 Удалить</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- ═══ МОДАЛЬНОЕ: УЗЛЫ ДОСТУПА ═══ -->
+                    <div class="bk-modal-overlay" id="bkNodesModal" hidden>
+                        <div class="bk-modal" role="dialog" aria-modal="true">
+                            <div class="bk-modal-head">
+                                <h4>🔐 Разрешённые узлы</h4>
+                                <button class="bk-modal-x" data-bk-close title="Закрыть">✕</button>
+                            </div>
+                            <div class="bk-modal-body">
+                                <div class="bk-nodes-info" id="bkNodesInfo">
+                                    Загрузка сведений о лицензии…
+                                </div>
+                                <div class="bk-nodes-list">
+                                    <div class="bk-node-row active">
+                                        <span class="bk-node-num">Этот сервер</span>
+                                        <span class="bk-node-key" id="bkNode1Key">—</span>
+                                        <span class="bk-node-status ok" id="bkNode1Role">—</span>
+                                    </div>
+                                    <div class="bk-node-row" id="bkNodePartnerRow">
+                                        <span class="bk-node-num">Партнёр</span>
+                                        <span class="bk-node-key" id="bkNodePartner">—</span>
+                                        <span class="bk-node-status" id="bkNodePartnerRole">—</span>
+                                    </div>
+                                    <div class="bk-node-row locked">
+                                        <span class="bk-node-num">Нода №2</span>
+                                        <span class="bk-node-key">—</span>
+                                        <span class="bk-node-status">🔒 расширенная лицензия</span>
+                                    </div>
+                                </div>
+                                <p class="bk-field-hint" style="margin:-6px 0 10px;">
+                                    🔒 <b>Лицензионный ключ не отображается</b> — он
+                                    хранится офлайн у владельца. Внутри системы
+                                    серверы опознаются по идентификационным номерам.
+                                </p>
+                                <div class="bk-del-warn" style="color:#fcd34d;background:rgba(251,191,36,.08);border-color:#6b5a2a;">
+                                    Текущая лицензия разрешает <b>1 узел-реплику</b> —
+                                    сервер с тем же лицензионным ключом. Скачать бэкап сможет
+                                    только он. Неограниченное число нод и реплик — в расширенной
+                                    лицензии (следующий шаг).
+                                </div>
+                                <div class="bk-modal-actions">
+                                    <button class="btn" data-bk-close title="Закрыть">Понятно</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ═══ МОДАЛЬНОЕ: НАСТРОЙКИ ═══ -->
+                    <div class="bk-modal-overlay" id="bkSettingsModal" hidden>
+                        <div class="bk-modal" role="dialog" aria-modal="true">
+                            <div class="bk-modal-head">
+                                <h4>⚙️ Настройки бэкапа</h4>
+                                <button class="bk-modal-x" data-bk-close title="Закрыть">✕</button>
+                            </div>
+                            <div class="bk-modal-body">
+                                <label class="bk-field">Профиль состава
+                                    <select id="bkProfileSelect" title="Что включить в бэкап">
+                                        <option value="full">Полный (все данные)</option>
+                                        <option value="schema_only">Только схема</option>
+                                        <option value="data_only">Только данные</option>
+                                        <option value="system_only">Только система</option>
+                                        <option value="custom">Выборочно (таблицы)</option>
+                                        <option value="recommended">🟢🟡 Рекомендуемый (зелёный + жёлтый)</option>
+                                    </select>
+                                </label>
+                                <label class="bk-field" id="bkTablesWrap" hidden>Таблицы (через запятую)
+                                    <input id="bkTablesInput" type="text" placeholder="ml_state, model_training"
+                                        title="Для профиля «Выборочно»" />
+                                </label>
+                                <div class="bk-field">
+                                    <span class="bk-field-label">Интервал автосохранения</span>
+                                    <div class="bk-interval-row">
+                                        <label>дни <input id="bkIntDays" type="number" min="0" max="365" value="0" title="Дни между бэкапами"></label>
+                                        <label>часы <input id="bkIntHours" type="number" min="0" max="23" value="0" title="Часы"></label>
+                                        <label>минуты <input id="bkIntMins" type="number" min="0" max="59" value="15" title="Минуты"></label>
+                                    </div>
+                                    <span class="bk-field-hint" id="bkIntervalHint">= 15 минут</span>
+                                </div>
+                                <label class="bk-field bk-check">
+                                    <input id="bkEnabledChk" type="checkbox"
+                                        title="Включите, чтобы бэкапы создавались автоматически" />
+                                    <span>Создавать бэкапы автоматически
+                                        <span class="bk-field-hint">(по умолчанию ВЫКЛЮЧЕНО — включается вручную)</span>
+                                    </span>
+                                </label>
+                                <label class="bk-field">Сколько копий накапливать
+                                    <select id="bkKeepSelect" title="Сколько последних бэкапов хранить. Бесконечное хранение отключено, чтобы не забить диск.">
+                                        <option value="1">1 копия</option>
+                                        <option value="3">3 копии</option>
+                                        <option value="7">7 копий</option>
+                                        <option value="14">14 копий</option>
+                                        <option value="30">30 копий</option>
+                                    </select>
+                                </label>
+                                <div class="bk-modal-actions">
+                                    <button class="btn" data-bk-close title="Закрыть без сохранения">Отмена</button>
+                                    <button class="btn btn-primary" id="bkApplySettingsBtn"
+                                        title="Применить и закрыть окно">Применить</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+</div>
+
+<!-- ══════════════════ CONTACT VIEWER ══════════════════ -->
+<dialog id="contactViewer" class="modal">
+    <div class="dialog-header">
+        <h3 id="contactViewerTitle">Сообщение</h3>
+        <button type="button" data-close-dialog aria-label="Закрыть">✕</button>
+    </div>
+    <dl class="contact-viewer-meta">
+        <div><dt>Имя</dt><dd id="contactViewerName"></dd></div>
+        <div><dt>Email</dt><dd id="contactViewerEmail"></dd></div>
+        <div><dt>Тема</dt><dd id="contactViewerSubject"></dd></div>
+        <div><dt>Дата</dt><dd id="contactViewerDate"></dd></div>
+    </dl>
+    <div id="contactViewerBody" class="contact-viewer-body"></div>
+    <div class="dialog-actions">
+        <button type="button" class="btn primary" data-close-dialog>Закрыть</button>
+    </div>
+</dialog>
+<!-- ══════════════════ NEWS EDITOR ══════════════════ -->
+<dialog id="newsEditor">
+    <form id="newsForm" method="dialog">
+        <div class="dialog-header">
+            <h3 id="newsEditorTitle">Новость</h3>
+            <button type="button" data-close-dialog aria-label="Закрыть">✕</button>
+        </div>
+        <label>Идентификатор (slug) <input name="slug" id="newsSlug" required maxlength="128" pattern="[a-z0-9-]+" placeholder="tolko-latinica-cifry-i-defis" title="Только латинские буквы, цифры и дефис"></label>
+        <label>Заголовок <input name="title" required placeholder="Заголовок на любом языке"></label>
+        <label>Текст <textarea name="body" rows="6" required placeholder="Текст новости на любом языке"></textarea></label>
+        <fieldset class="news-image-fieldset">
+            <legend>Скриншот</legend>
+            <label class="file-label">Прикрепить изображение
+                <input type="file" id="newsImageInput" name="image" accept="image/*">
+            </label>
+            <div id="newsImagePreviewWrap" class="news-image-preview" hidden>
+                <img id="newsImagePreview" alt="Предпросмотр изображения" src="">
+                <button type="button" class="danger" data-action="remove-news-image">Удалить изображение</button>
+            </div>
+        </fieldset>
+        <label class="checkbox"><input name="is_published" type="checkbox"> Опубликовано</label>
+        <div class="dialog-actions">
+            <button type="button" data-close-dialog>Отмена</button>
+            <button type="submit" class="btn primary">Сохранить</button>
+        </div>
+    </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/admin/chart.umd.min.js"></script>
+<script src="/admin/admin.js?v=2630"></script>
+</body>
+</html>
