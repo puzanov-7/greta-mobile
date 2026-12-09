@@ -546,30 +546,52 @@ private fun expandForecast(
     // Линия перерисовывается ТОЛЬКО когда приходит новый ответ
     // /api/mobile/chart (каждые 30–60 с), а не на каждом тике.
 
-    // ── ЕДИНСТВЕННЫЙ ПРОГНОЗ: РАЗВОРАЧИВАЕМ ПО ТФ ───────────
-    // Сервер считает прогноз только на 1h. Если пользователь
-    // выбрал 4h/1d, одна точка выглядела бы «обрывом» — линия
-    // уходила в сторону. Здесь достраиваем плавный путь по
-    // геометрической прогрессии доходности, приводя число шагов
-    // к масштабу выбранного таймфрейма.
+    // ── ФОРМА ПРОГНОЗА (09.12.2026, принципы трейдера) ──────
     //
-    // Сколько шагов рисовать: стремимся покрыть те же ~6 часов
-    // прогноза, но не меньше 3 и не больше 8 точек — иначе на
-    // 1d линия уползала бы за край экрана.
+    // СТАТИЧНОСТЬ: линия привязана к anchor_price и target_at
+    // ИЗ ОТВЕТА СЕРВЕРА. Пока не пришёл новый ответ — она НЕ
+    // меняется, даже если цена на графике двигается.
+    //
+    // ФОРМА:
+    //   • 1 точка прогноза → ПРЯМАЯ от anchor к target. Это
+    //     единственное, что подкреплено данными.
+    //   • 2+ точки → ЛОМАНАЯ через них (реальная форма).
+    //
+    // ЧЕГО НЕ ДЕЛАЕМ: экспоненту `anchor * stepRet^k`. Раньше
+    // из одной точки (например −0.018%) строилась кривая на
+    // 3-8 шагов — появлялся «горб», которого нет в данных.
+    // Трейдер видит ложный паттерн. УБРАНО.
     if (byStep.size == 1 && use.isNotEmpty()) {
         val p0 = use.minByOrNull { it.horizon } ?: return emptyList()
-        val anchor = if (p0.anchorPrice > 0.0) p0.anchorPrice else lastC
-        // Доходность за ОДИН час сервера → за один шаг нашего ТФ.
-        val stepRet = exp(p0.predictedReturn)
-        val steps = ((3_600.0 * p0.horizon.coerceAtLeast(1)) / stepSecs)
-            .coerceIn(3.0, 8.0).toInt()
-        return (1..steps).map { k ->
-            val price = anchor * stepRet.pow(k)
-            // Ширина коридора масштабируется по корню числа шагов —
-            // на 1d коридор шире, но не «взрывается».
-            val band = price * 2.0 * sigma * sqrt(k.toDouble())
-            FcPoint(lastT + k * stepSecs, price, price - band, price + band)
-        }
+        // ANCHOR — цена старта. Если сервер не дал — берём close
+        // ПЕРВОЙ видимой свечи (стабильная величина), а не lastC.
+        val anchor = if (p0.anchorPrice > 0.0) p0.anchorPrice
+                     else (candles.firstOrNull()?.c ?: lastC)
+        // TARGET_AT — время окончания (с сервера, неизменно).
+        val targetT = if (p0.targetAt > 0) p0.targetAt else (lastT + stepSecs)
+        // ЦЕНА КОНЦА = anchor * exp(predicted_return). Одна точка —
+        // одна цена. Прямая между ними.
+        val endPrice = anchor * exp(p0.predictedReturn)
+        // Коридор — по локальной sigma, но масштабированный
+        // на фактический горизонт (а не по шагам).
+        val band = endPrice * 2.0 * sigma * sqrt(
+            maxOf(1.0, (targetT - lastT).toDouble() / stepSecs.toDouble())
+        )
+        // ДВЕ точки: старт (anchor) и финиш (endPrice).
+        // Между ними рисуется ПРЯМАЯ.
+        //
+        // КРИТИЧНО ДЛЯ СТАТИЧНОСТИ: время старта берём НЕ из
+        // lastT (живая свеча, меняется каждые 30 сек → дрейф),
+        // а вычисляем из target_at и horizon — ОБА приходят с
+        // сервера и НЕ МЕНЯЮТСЯ до следующего пересчёта:
+        //     startT = targetT - horizon * stepSecs
+        // Тогда при новом ответе сервера (новый anchor/target_at)
+        // линия просто «переезжает» целиком — без ползучего дрейфа.
+        val startT = targetT - p0.horizon.coerceAtLeast(1) * stepSecs
+        return listOf(
+            FcPoint(startT, anchor, anchor - band * 0.1, anchor + band * 0.1),
+            FcPoint(targetT, endPrice, endPrice - band, endPrice + band),
+        )
     }
 
     return byStep
