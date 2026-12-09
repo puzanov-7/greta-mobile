@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  СЕТЕВАЯ БЕЗОПАСНОСТЬ
+  ====================
+  Приложение работает ТОЛЬКО по HTTPS. Любой HTTP-запрос
+  блокируется системой на уровне ОС — перехват трафика
+  через открытый Wi-Fi невозможен.
+
+  Отдельно запрещено доверять пользовательским сертификатам:
+  злоумышленник с установленным mitmproxy/Charles не сможет
+  прочитать трафик (защита от MITM).
+
+  cleartextTrafficPermitted="false" действует для ВСЕХ доменов,
+  включая биржевые API (api.binance.com, api.bybit.com) — они
+  также работают только по HTTPS.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <!-- Только системные корневые сертификаты. -->
+            <certificates src="system" />
+            <!-- User-сертификаты НЕ доверяем: это защита от MITM. -->
+        </trust-anchors>
+    </base-config>
+
+    <!-- Домены приложения: строгий режим. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">gsign.duckdns.org</domain>
+        <domain includeSubdomains="true">api.binance.com</domain>
+        <domain includeSubdomains="true">api.bybit.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

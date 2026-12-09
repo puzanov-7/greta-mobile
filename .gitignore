@@ -1,0 +1,18 @@
+# Секреты и артефакты — никогда в git
+keystore/
+*.jks
+*.keystore
+local.properties
+gradle.properties.local
+
+# Сборка
+build/
+.gradle/
+*.apk
+*.aab
+*.iml
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db

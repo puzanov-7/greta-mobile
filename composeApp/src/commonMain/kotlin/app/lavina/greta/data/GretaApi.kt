@@ -1,0 +1,248 @@
+package app.lavina.greta.data
+
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * HTTP-клиент к серверу ГРЭТА.
+ *
+ * Все данные приходят с gsign.duckdns.org. Графики рисуются
+ * САМОСТОЯТЕЛЬНО на клиенте (Canvas Compose) — сервер отдаёт только
+ * числа: свечи, прогноз, пробои, сентимент, дайджест.
+ *
+ * Так приложение не зависит от того, как выглядит сайт: масштаб,
+ * жесты и анимации свои, нативные для Android.
+ */
+class GretaApi(
+    // Адрес НЕ в открытом виде: собирается в Secrets по кодам символов,
+    // чтобы в DEX не лежала готовая строка для сканеров.
+    // Публичные: SyncClient обращается к ним напрямую.
+    val baseUrl: String = app.lavina.greta.core.Secrets.SERVER,
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        explicitNulls = false
+    }
+
+    // Публичный: SyncClient использует тот же пул соединений.
+    val httpClient: HttpClient = HttpClient {
+        install(ContentNegotiation) {
+            json(json)
+        }
+    }
+
+    var token: String = ""
+        private set
+
+    fun setToken(t: String) {
+        token = t
+    }
+
+
+    /** Гостевой вход по хешу устройства. */
+    suspend fun guest(deviceHash: String, device: String): GuestResponse? = runCatching {
+        val r = httpClient.post("$baseUrl/api/mobile/guest") {
+            contentType(ContentType.Application.Json)
+            setBody(mapOf("device_hash" to deviceHash, "device" to device))
+        }.body<GuestResponse>()
+        // Токен НЕ логируем: в релизе logcat читается другими
+        // приложениями, утечка сессии недопустима.
+        log("guest ok=${r.ok}")
+        r
+    }.onFailure { log("guest FAIL: ${it::class.simpleName}: ${it.message}") }
+        .getOrNull()
+
+    /** Сводка по активам. */
+    suspend fun overview(): OverviewResponse? = runCatching {
+        val r = httpClient.get("$baseUrl/api/mobile/overview") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+        }.body<OverviewResponse>()
+        log("overview ok=${r.ok} assets=${r.assets.size}")
+        r
+    }.onFailure { log("overview FAIL: ${it::class.simpleName}: ${it.message}") }
+        .getOrNull()
+
+    /** График цены + прогноз + пробои. */
+    suspend fun chart(symbol: String): ChartResponse? = runCatching {
+        val r = httpClient.get("$baseUrl/api/mobile/chart/$symbol") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+        }.body<ChartResponse>()
+        log("chart ok=${r.ok} candles=${r.candles.size} preds=${r.predictions.size} bo=${r.breakouts.size} up=${r.upcoming.size}")
+        r
+    }.onFailure { log("chart FAIL: ${it::class.simpleName}: ${it.message}") }
+        .getOrNull()
+
+    /** Сентимент: точки графика + новости. */
+    suspend fun sentiment(symbol: String): SentimentResponse? = runCatching {
+        val r = httpClient.get("$baseUrl/api/mobile/sentiment/$symbol") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+        }.body<SentimentResponse>()
+        log("sentiment ok=${r.ok} points=${r.points.size} news=${r.news.size}")
+        r
+    }.onFailure { log("sentiment FAIL: ${it::class.simpleName}: ${it.message}") }
+        .getOrNull()
+
+    /** Дайджест: текст + структурированные блоки. */
+    suspend fun digest(symbol: String): DigestResponse? = runCatching {
+        // ТЕКСТ дайджеста берём из GRETA (порт 8050) — там же, где
+        // его формирует сайт каждые 15 минут. Это разбор «почему
+        // цена движется так», а не сводка точности.
+        val r = httpClient.get("$baseUrl/embed/digest.json?symbol=$symbol") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+        }.body<DigestResponse>()
+        log("digest ok=${r.ok} sections=${r.sections.size} news=${r.news.size}")
+        r
+    }.onFailure { log("digest FAIL: ${it::class.simpleName}: ${it.message}") }
+        .getOrNull()
+
+    /** Кошелёк. Сервер отдаёт {"ok":true,"wallet":{...}}. */
+    @Serializable
+    private data class WalletEnvelope(
+        val ok: Boolean = false,
+        val wallet: WalletInfo? = null,
+    )
+
+    suspend fun wallet(): WalletInfo? = runCatching {
+        httpClient.get("$baseUrl/api/mobile/wallet") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+        }.body<WalletEnvelope>().wallet
+    }.getOrNull()
+
+    // ── Телеметрия приложения ──────────────────────────────────────
+
+    /** Старт/сердцебиение сессии. Возвращает session_id. */
+    suspend fun appSession(
+        event: String,
+        version: String,
+        build: Int,
+        platform: String,
+        deviceModel: String,
+        osVersion: String,
+        isDebug: Boolean,
+    ): Long = runCatching {
+        @kotlinx.serialization.Serializable
+        data class Resp(val ok: Boolean = false, val session_id: Long = 0)
+
+        // ВАЖНО: нельзя setBody(mapOf(...)) с Int/Boolean —
+        // kotlinx.serialization не знает тип Map<String, Any>, и
+        // запрос молча падал → app_sessions в админке всегда пуст.
+        val payload = buildJsonObject {
+            put("event", event)
+            put("app_version", version)
+            put("build", build)
+            put("platform", platform)
+            put("device_model", deviceModel)
+            put("os_version", osVersion)
+            put("is_debug", isDebug)
+        }
+        val r = httpClient.post("$baseUrl/api/mobile/app/session") {
+            contentType(ContentType.Application.Json)
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+            setBody(payload.toString())
+        }.body<Resp>()
+        log("session $event ok=${r.ok} id=${r.session_id}")
+        r.session_id
+    }.onFailure { log("session FAIL: ${it.message}") }.getOrDefault(0)
+
+    /** Событие в приложении. */
+    suspend fun appEvent(sessionId: Long, kind: String, symbol: String, payload: String) {
+        runCatching {
+            httpClient.post("$baseUrl/api/mobile/app/event") {
+                contentType(ContentType.Application.Json)
+                if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+                setBody(
+                    buildJsonObject {
+                        put("session_id", sessionId)
+                        put("kind", kind)
+                        put("symbol", symbol)
+                        put("payload", payload)
+                    }.toString()
+                )
+            }
+        }
+    }
+
+    /** Расход токенов приложением. */
+    suspend fun appUsage(action: String, tokens: Int, calls: Int) {
+        runCatching {
+            httpClient.post("$baseUrl/api/mobile/app/usage") {
+                contentType(ContentType.Application.Json)
+                if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+                setBody(
+                    buildJsonObject {
+                        put("action", action)
+                        put("tokens", tokens)
+                        put("calls", calls)
+                    }.toString()
+                )
+            }
+        }
+    }
+
+    /** Отладочное сообщение. */
+    suspend fun appDebug(sessionId: Long, level: String, tag: String, message: String) {
+        runCatching {
+            httpClient.post("$baseUrl/api/mobile/app/debug") {
+                contentType(ContentType.Application.Json)
+                if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+                setBody(
+                    buildJsonObject {
+                        put("session_id", sessionId)
+                        put("level", level)
+                        put("tag", tag)
+                        put("message", message)
+                    }.toString()
+                )
+            }
+        }
+    }
+
+    /**
+     * ОБЪЕДИНЁННЫЙ запрос: сентимент-график + кошелёк.
+     * Требование заказчика: график сентимента берётся строго
+     * с сервера и согласован с дайджестом. Один HTTP-вызов
+     * вместо двух — меньше расход батареи и токенов.
+     */
+    suspend fun insight(symbol: String): InsightResponse? = runCatching {
+        val r = httpClient.get("$baseUrl/api/mobile/insight/$symbol") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+        }.body<InsightResponse>()
+        log("insight ok=${r.ok} points=${r.sentiment?.points?.size ?: -1}")
+        if (r.ok) r else null
+    }.onFailure { log("insight FAIL: ${it::class.simpleName}: ${it.message}") }
+        .getOrNull()
+
+    /** «Карта здоровья»: модели с осями паутинки. */
+    suspend fun arena(): ArenaResponse? = runCatching {
+        val r = httpClient.get("$baseUrl/api/mobile/arena") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+        }.body<ArenaResponse>()
+        if (r.ok) r else null
+    }.getOrNull()
+
+    /** Расход этого устройства за 24 часа + разбивка по эндпоинтам. */
+    suspend fun usage(): UsageInfo? = runCatching {
+        val r = httpClient.get("$baseUrl/api/mobile/usage") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+        }.body<UsageInfo>()
+        log("usage ok=${r.ok} tokens=${r.device.tokens24h}")
+        r
+    }.onFailure { log("usage FAIL: ${it.message}") }.getOrNull()
+
+    fun close() = httpClient.close()
+}
+

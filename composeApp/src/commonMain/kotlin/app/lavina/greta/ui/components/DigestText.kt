@@ -1,0 +1,244 @@
+package app.lavina.greta.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.lavina.greta.data.DigestResponse
+import app.lavina.greta.ui.theme.GretaColors
+
+/**
+ * ДАЙДЖЕСТ — живой текст.
+ *
+ * Это НЕ журнал проверок и не таблица метрик. Пользователю нужен
+ * разбор «почему цена движется именно так» — тот же текст, что на
+ * сайте, который обновляется каждые 15 минут.
+ *
+ * Структура экрана:
+ *   1. Заголовок и время формирования
+ *   2. Две цифры: P(рост) и Сентимент
+ *   3. Разделы разбора (структура рынка, резюме, факторы)
+ *   4. Новости, формирующие сентимент
+ *   5. Дисклеймер
+ */
+@Composable
+fun DigestText(
+    d: DigestResponse,
+    modifier: Modifier = Modifier,
+) {
+    if (d.sections.isEmpty() && d.news.isEmpty()) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Text(
+                "Дайджест формируется — обновите через минуту",
+                color = GretaColors.textDim,
+                fontSize = 13.sp,
+            )
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // ── 1. Заголовок ──
+        item {
+            Column {
+                Text(
+                    d.headline.ifBlank { "Почему цена движется именно так — ${d.symbol}" },
+                    color = GretaColors.text,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 21.sp,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Дайджест обновляется каждые 15 минут" +
+                        if (d.createdAt > 0) {
+                            " · сформирован ${formatTs(d.createdAt)} UTC"
+                        } else "",
+                    color = GretaColors.textDim,
+                    fontSize = 9.5.sp,
+                )
+            }
+        }
+
+        // ── 2. Две цифры ──
+        item {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val pUp = d.pUp
+                if (pUp != null) {
+                    MetricCard(
+                        label = "P(рост)",
+                        value = "${(pUp * 100).toInt()}%",
+                        color = when {
+                            pUp >= 0.55 -> GretaColors.ok
+                            pUp <= 0.45 -> GretaColors.err
+                            else -> GretaColors.warn
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                val sent = d.sentiment
+                if (sent != null) {
+                    MetricCard(
+                        label = "Сентимент",
+                        value = String.format("%.2f", sent),
+                        color = when {
+                            sent > 0.15 -> GretaColors.ok
+                            sent < -0.15 -> GretaColors.err
+                            else -> GretaColors.textDim
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        // ── 3. Разделы разбора ──
+        items(d.sections) { sec ->
+            val tint = when (sec.kind) {
+                "structure" -> GretaColors.accent
+                "news" -> GretaColors.sentimentPos
+                "factors" -> GretaColors.warn
+                else -> GretaColors.textDim
+            }
+            SectionCard(title = sec.title, text = sec.text, tint = tint)
+        }
+
+        // ── 4. Новости ──
+        if (d.news.isNotEmpty()) {
+            item {
+                Text(
+                    "Новости, формирующие сентимент",
+                    color = GretaColors.text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            items(d.news) { n ->
+                val col = when {
+                    (n.score ?: 0.0) > 0.15 -> GretaColors.sentimentPos
+                    (n.score ?: 0.0) < -0.15 -> GretaColors.sentimentNeg
+                    else -> GretaColors.textDim
+                }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(GretaColors.surface, RoundedCornerShape(8.dp))
+                        .padding(9.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(6.dp).background(col, RoundedCornerShape(50)))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            buildString {
+                                n.score?.let { append(String.format("%.2f", it)) }
+                                if (n.source.isNotBlank()) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(n.source)
+                                }
+                            },
+                            color = GretaColors.textDim,
+                            fontSize = 9.5.sp,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        n.title.ifBlank { n.original },
+                        color = GretaColors.text,
+                        fontSize = 12.sp,
+                        lineHeight = 16.5.sp,
+                    )
+                    if (n.original.isNotBlank() && n.original != n.title) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            n.original,
+                            color = GretaColors.textDim.copy(alpha = 0.6f),
+                            fontSize = 9.5.sp,
+                            lineHeight = 13.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── 5. Дисклеймер ──
+        item {
+            Text(
+                d.note.ifBlank {
+                    "Дайджест обновляется каждые 15 минут. " +
+                        "Не является инвестиционной рекомендацией."
+                },
+                color = GretaColors.textDim.copy(alpha = 0.65f),
+                fontSize = 9.5.sp,
+                lineHeight = 13.sp,
+                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricCard(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .background(GretaColors.surface, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(label, color = GretaColors.textDim, fontSize = 10.sp)
+        Spacer(Modifier.height(3.dp))
+        Text(value, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun SectionCard(title: String, text: String, tint: Color) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(GretaColors.surface, RoundedCornerShape(10.dp))
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(3.dp, 14.dp)
+                    .background(tint, RoundedCornerShape(2.dp))
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                title,
+                color = GretaColors.text,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text,
+            color = GretaColors.text.copy(alpha = 0.88f),
+            fontSize = 12.5.sp,
+            lineHeight = 18.5.sp,
+        )
+    }
+}
