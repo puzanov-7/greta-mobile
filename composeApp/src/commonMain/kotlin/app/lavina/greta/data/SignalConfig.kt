@@ -48,17 +48,28 @@ object SignalConfig {
     const val COST_PER_TRADE_PCT = 0.12
 
     private val CONFIGS: Map<String, Config> = mapOf(
+        // ── РЕПЛЕЙ 83 ДНЯ (09.12.2026) ────────────────────────
+        // micro_motion ОТКЛЮЧЁН: собственный сигнал не даёт эджа
+        //   (BTC h=4: 47.7% напр., NET −8.6%, окон 6/17;
+        //    XAU h=4: 48.5% напр., NET −60.9%, окон 2/17).
+        // sentiment — только контекст в дайджесте, НЕ торговля
+        //   (корреляция +0.13 BTC, +0.04 XAU; как сигнал NET −41%).
+        //
+        // Лучшее найденное: statistical h=4 порог 0.001 на BTC
+        //   (255 сделок, 49.8% напр., gross +27.9%, NET −2.7%).
+        // Полноценного прибыльного сигнала на 83 днях НЕ НАЙДЕНО.
         "BTCUSDT" to Config(
             symbol = "BTCUSDT",
-            primaryModel = "micro_motion", primaryHorizon = 4, primaryMinSignal = 0.0020,
-            confirmModel = "orchestrator", confirmHorizon = 2, confirmMinSignal = 0.0030,
-            expectedNetPct = 18.1,
+            primaryModel = "statistical", primaryHorizon = 4, primaryMinSignal = 0.0010,
+            confirmModel = "lightgbm", confirmHorizon = 1, confirmMinSignal = 0.0020,
+            expectedNetPct = -2.7,
         ),
+        // XAUUSDT: прибыльных конфигураций нет
         "XAUUSDT" to Config(
             symbol = "XAUUSDT",
-            primaryModel = "micro_motion", primaryHorizon = 4, primaryMinSignal = 0.0020,
-            confirmModel = "micro_motion", confirmHorizon = 4, confirmMinSignal = 0.0020,
-            expectedNetPct = 0.4,
+            primaryModel = "statistical", primaryHorizon = 4, primaryMinSignal = 0.0010,
+            confirmModel = "ensemble", confirmHorizon = 1, confirmMinSignal = 0.0010,
+            expectedNetPct = -18.6,
         ),
     )
 
