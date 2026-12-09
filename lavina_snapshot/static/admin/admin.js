@@ -2256,9 +2256,10 @@ async function loadBacktest() {
                 <td style="font-size:10.5px;">${(() => {
                     const st = b.model_status || 'unknown';
                     const map = {
-                        tradeable: ['#34d399', 'торговая'],
-                        context:   ['#fbbf24', 'контекст'],
-                        disabled:  ['#64748b', 'отключена'],
+                        tradeable:   ['#34d399', 'торговая'],
+                        conditional: ['#fbbf24', 'условная'],
+                        context:     ['#64748b', 'контекст'],
+                        disabled:    ['#475569', 'отключена'],
                     };
                     const [col, lbl] = map[st] || ['#64748b', st];
                     return `<span style="color:${col};">${lbl}</span>`;
