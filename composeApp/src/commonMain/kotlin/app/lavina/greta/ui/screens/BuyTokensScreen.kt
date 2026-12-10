@@ -49,6 +49,7 @@ fun BuyTokensScreen(
     var selected by remember { mutableStateOf<TokenPackage?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var payUnavailable by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -148,27 +149,15 @@ fun BuyTokensScreen(
         val canBuy = selected != null && !busy
         Button(
             onClick = {
-                val pkg = selected ?: return@Button
-                busy = true
-                message = null
-                scope.launch {
-                    val order = api?.createOrder(pkg.id, deviceHash, deviceInfo)
-                    if (order?.ok == true) {
-                        val oid = order.order?.id ?: 0L
-                        val payId = "PAY-" + oid
-                        val rcpt = "REC-" + oid
-                        val conf = api?.confirmOrder(oid, payId, rcpt)
-                        if (conf?.ok == true) {
-                            onBalance(conf.balance)
-                            message = "Оплачено. Начислено ${pkg.tokens} токенов"
-                        } else {
-                            message = "Ошибка подтверждения оплаты"
-                        }
-                    } else {
-                        message = "Ошибка создания заказа"
-                    }
-                    busy = false
-                }
+                // ── ПЛАТЁЖНАЯ СИСТЕМА ОТКЛЮЧЕНА (10.12.2026) ──
+                // ЗАКАЗЧИК: «отключить начисление таким способом.
+                // Выводить красную табличку: "Платёжная система
+                // временно недоступна, скоро всё будет работать"».
+                //
+                // Настоящая платёжка (Ozon/Robokassa) ещё не
+                // подключена. Начисление токенов за «оплату»
+                // без реальных денег — ЗАПРЕЩЕНО.
+                payUnavailable = true
             },
             enabled = canBuy,
             modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -187,6 +176,28 @@ fun BuyTokensScreen(
                     "Оплатить",
                     fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     color = if (canBuy) GretaColors.bg else GretaColors.textDim,
+                )
+            }
+        }
+
+        // ── КРАСНАЯ ПЛАШКА «ПЛАТЁЖКА НЕДОСТУПНА» ─────────────
+        if (payUnavailable) {
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(GretaColors.err.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                    .border(1.5.dp, GretaColors.err, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    "Платёжная система временно недоступна,\nскоро всё будет работать",
+                    color = GretaColors.err,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

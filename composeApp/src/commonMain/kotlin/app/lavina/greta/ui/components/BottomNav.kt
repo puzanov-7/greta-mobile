@@ -18,7 +18,6 @@ import app.lavina.greta.ui.theme.GretaColors
 /** Разделы нижнего меню. */
 enum class AppTab(val label: String, val icon: String) {
     Home("Главная", "◉"),
-    Singularity("Модели", "◈"),
     Tokens("Токены", "⚡"),
     Account("Аккаунт", "◍"),
 }

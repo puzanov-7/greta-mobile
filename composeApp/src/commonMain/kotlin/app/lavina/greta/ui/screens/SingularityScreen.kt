@@ -268,48 +268,47 @@ private fun MultiAssetModelCard(
                 )
             }
 
-            // ── ПРОЦЕНТ ДОВЕРИЯ (10.12.2026) ─────────────────
-            // Вместо пяти цифр Т·К·О·С·Н — ОДИН осмысленный
-            // показатель: насколько модели можно доверять.
+            // ── УРОВЕНЬ ДОВЕРИЯ (10.12.2026) ─────────────────
+            // ЗАКАЗЧИК: «оставь просто надпись "уровень доверия"
+            // и процент. Ниже 50% — красный, 50-55% — жёлтый,
+            // далее до 100% — по палитре».
             //
-            // base   = (accuracy - 0.50) / 0.50  (0 при монетке)
-            // weight = 0.7×T + 0.2×S + 0.1×O     (надёжность)
-            // trust  = base × weight × 100%
-            //
-            // Ниже 5% — доверять нельзя (не лучше монетки).
+            // Показываем РЕАЛЬНУЮ точность модели (axes.t) —
+            // это и есть «уровень доверия» в процентах.
             if (_m.axes.t > 0.0) {
-                // ── ДОВЕРИЕ = ТОЧНОСТЬ × НАДЁЖНОСТЬ ──────────
-                // Показываем РЕАЛЬНУЮ точность, скорректированную
-                // на стабильность и опыт. Не «магическое число»,
-                // а честная оценка: «эта модель угадывает 46%
-                // при стабильности 73% → доверие 34%».
-                val _reliability = 0.75 * _m.axes.s + 0.25 * _m.axes.o
-                val _trustPct = _m.axes.t * _reliability * 100.0
-                val _trustCol = when {
-                    _trustPct >= 40.0 -> GretaColors.ok
-                    _trustPct >= 30.0 -> GretaColors.accent
-                    else -> GretaColors.warn
+                val _pct = _m.axes.t * 100.0
+                // Палитра по требованию заказчика:
+                //   < 50%   → КРАСНЫЙ  (нельзя доверять)
+                //   50-55%  → ЖЁЛТЫЙ   (на грани)
+                //   55-65%  → ГОЛУБОЙ  (слабо)
+                //   65-80%  → ЗЕЛЁНЫЙ  (хорошо)
+                //   > 80%   → ЯРКО-ЗЕЛЁНЫЙ (отлично)
+                val _col = when {
+                    _pct < 50.0 -> GretaColors.err
+                    _pct < 55.0 -> GretaColors.warn
+                    _pct < 65.0 -> GretaColors.accent
+                    _pct < 80.0 -> GretaColors.ok
+                    else -> GretaColors.ok  // ярче — тот же, но жирнее
                 }
-                val _verdict = when {
-                    _trustPct >= 40.0 -> "доверять"
-                    _trustPct >= 30.0 -> "слабо"
-                    else -> "не доверять"
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "уровень доверия ",
+                        color = GretaColors.textDim,
+                        fontSize = (if (compact) 7f else 8f).sp * fontScale,
+                        maxLines = 1,
+                    )
+                    Text(
+                        "%.0f%%".format(_pct),
+                        color = _col,
+                        fontSize = (if (compact) 11f else 12f).sp * fontScale,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
                 }
-                Text(
-                    "доверие %.1f%% · %s".format(_trustPct, _verdict),
-                    color = _trustCol,
-                    fontSize = (if (compact) 7f else 8f).sp * fontScale,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-                // Вторая строка: точность + стабильность (для проверки)
-                Text(
-                    "точность %.0f%% · стабильность %.0f%%".format(
-                        _m.axes.t * 100, _m.axes.s * 100),
-                    color = GretaColors.textDim,
-                    fontSize = (if (compact) 6f else 7f).sp * fontScale,
-                    maxLines = 1,
-                )
             }
 
             // Описание здоровой модели

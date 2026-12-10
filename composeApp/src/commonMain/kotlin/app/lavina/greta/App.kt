@@ -352,7 +352,6 @@ fun App(
                                     wallet = wallet,
                                     onOpenAsset = { current = it },
                                 )
-                                AppTab.Singularity -> SingularityScreen(api = api)
                                 AppTab.Tokens -> TokensScreen(
                                     api = api, wallet = wallet,
                                     tabAccess = tabAccess,

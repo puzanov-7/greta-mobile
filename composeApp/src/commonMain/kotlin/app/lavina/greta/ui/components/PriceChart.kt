@@ -213,6 +213,14 @@ fun PriceChart(
     // ТЕПЕРЬ: если serverBand есть — линия строится ИЗ ЕГО
     // median (тот же источник, что коридор сервера).
     // Локальный расчёт — только fallback.
+    val stepSecsOuter: Long = run {
+        val n = candles.size
+        if (n >= 2) {
+            val d = candles[n - 1].t - candles[n - 2].t
+            if (d in 30..86_400L * 7) d else 3_600L
+        } else 3_600L
+    }
+
     val fc = remember(predictions, fcBase, serverBand) {
         val _sb = serverBand
         if (_sb != null && _sb.ok && _sb.median.size >= 2 && _sb.x.size == _sb.median.size) {
@@ -236,32 +244,54 @@ fun PriceChart(
                 // ТЕПЕРЬ: добавляем FcPoint(anchor_ts, anchor)
                 // в начало. Линия начинается ровно там, где
                 // кончается линия цены.
-                val _anchorT = parseIsoToSec(_sb.lastTs)
-                // ── ANCHOR = ТЕКУЩАЯ ЦЕНА ГРАФИКА (10.12.2026) ──
-                // БАГ: serverBand.lastPrice = close ЗАКРЫТОЙ свечи
-                // (13:00). Но линия цены на графике идёт до ТЕКУЩЕЙ
-                // незакрытой свечи (14:00) — другая цена.
-                // Между ними разрыв до 200+ пунктов.
+                // ── ANCHOR СТРОГО ПО СЕРВЕРУ (10.12.2026) ───────
+                // ЗАКАЗЧИК: «прогнозная линия отличается координатами
+                // от той, что отрисована в дашборде сервера».
                 //
-                // ТЕПЕРЬ: anchor = closedCandles.last().c (последняя
-                // свеча на графике). Форма прогноза (наклон) берётся
-                // из serverBand — она не меняется.
-                // ── ANCHOR = ПОСЛЕДНЯЯ СВЕЧА ГРАФИКА ──────────
-                // all = ВСЕ свечи (включая текущую незакрытую).
-                // Линия цены рисуется именно по all → заканчивается
-                // на цене текущей свечи. Прогноз должен начинаться
-                // ТАМ ЖЕ, иначе разрыв до 200+ пунктов.
-                val _lastCandle = all.lastOrNull()
-                val _lastChartT = _lastCandle?.t ?: _anchorT
-                val _lastChartC = _lastCandle?.c ?: _sb.lastPrice
-                val _anchorP = if (_lastChartC > 0.0) _lastChartC else _sb.lastPrice
-                // Время старта — последняя свеча графика
-                // (а не anchor_ts от сервера — они могут отличаться)
-                val _startT = if (_lastChartT > 0L) _lastChartT else _anchorT
-                val _withStart = if (_anchorT > 0L && _anchorP > 0.0 &&
-                    _startT < _pts.first().t) {
-                    listOf(FcPoint(_startT, _anchorP, _anchorP, _anchorP)) + _pts
+                // ПРИЧИНА: приложение заменяло anchor на цену
+                // последней свечи Binance (живую), а форму прогноза
+                // брало от сервера. На дашборде линия начиналась от
+                // 47 435.18, в приложении — от 47 483.02.
+                // Расхождение 47.84 пункта.
+                //
+                // ТЕПЕРЬ: anchor и время — ТОЛЬКО с сервера.
+                // Дашборд и приложение рисуют одну и ту же линию.
+                val _anchorT = parseIsoToSec(_sb.lastTs)
+                val _anchorP = _sb.lastPrice
+                // ── МАСШТАБ ПРОГНОЗА ПОД ТФ (10.12.2026) ─────
+                // Сервер отдаёт 6 точек с шагом 1 час. На оси 4h/1d
+                // они «схлопываются» в 1% / 0.16% ширины — ось не
+                // совпадает с осью цены.
+                //
+                // ТЕПЕРЬ: растягиваем точки на 6 свечей текущего ТФ.
+                //   1h: 6 × 1ч  = 6 ч (не меняется)
+                //   4h: 6 × 4ч  = 24 ч
+                //   1d: 6 × 24ч = 6 дней
+                // Форма (значения) — та же. Время пересчитано.
+                val _tfStep = stepSecsOuter.coerceIn(60L, 86_400L * 7)
+                val _rescaled = if (_anchorT > 0L && _tfStep > 3600L) {
+                    // ТФ крупнее 1h (4h, 1d) → растягиваем 6 точек на
+                    // 6 свечей этого ТФ. Форма (median) сохраняется,
+                    // коридор (lo/hi) — тоже.
+                    _pts.mapIndexed { i, pt ->
+                        FcPoint(
+                            t = _anchorT + (i + 1) * _tfStep,
+                            med = pt.med, lo = pt.lo, hi = pt.hi,
+                        )
+                    }
                 } else _pts
+                // Диагностика: видно, применён ли пересчёт
+                if (_pts.isNotEmpty() && _anchorT > 0L) {
+                    val _horizonH = (_rescaled.lastOrNull()?.t?.minus(_anchorT) ?: 0L) / 3600L
+                    app.lavina.greta.data.GretaLog.info(
+                        "fc-tf: step=${_tfStep}с (${_tfStep/3600}ч) → горизонт ${_horizonH}ч, " +
+                        "точек=${_rescaled.size}"
+                    )
+                }
+                val _withStart = if (_anchorT > 0L && _anchorP > 0.0 &&
+                    _rescaled.isNotEmpty() && _anchorT < _rescaled.first().t) {
+                    listOf(FcPoint(_anchorT, _anchorP, _anchorP, _anchorP)) + _rescaled
+                } else _rescaled
                 app.lavina.greta.data.GretaLog.info(
                     "fc: из serverBand (${_withStart.size} точек, anchor=${_anchorP}, " +
                     "start_t=${_withStart.first().t}, last=${_withStart.last().t})"
@@ -476,6 +506,7 @@ fun PriceChart(
                     crossX = crossX,
                     crossY = crossY,
                     yShift = yShift,
+                    stepSecsParam = stepSecsOuter,
                     xShift = xShift,
                     prefs = prefs,
                     trendLine = trendLine,
@@ -561,6 +592,7 @@ private fun expandForecast(
             if (d in 30..86_400L * 7) d else 3_600L
         } else 3_600L
     }
+
     val closes = candles.takeLast(49).map { it.c }
     val rets = closes.zipWithNext { a, b -> if (a > 0) (b / a) - 1.0 else 0.0 }
     val sigma = if (rets.size >= 2) {
@@ -892,6 +924,8 @@ private fun DrawScope.drawPrice(
     crossX: Float? = null,
     crossY: Float? = null,
     yShift: Float = 0f,
+    /** Шаг свечи текущего ТФ (сек) — для масштаба прогноза. */
+    stepSecsParam: Long = 3600L,
     xShift: Float = 0f,
     prefs: ChartPreferences = ChartPreferences(),
     /** Линия тренда MTF (клик по карточке). */
