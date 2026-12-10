@@ -1,5 +1,5 @@
 package app.lavina.greta.ui.components
-
+import app.lavina.greta.util.fmt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -109,7 +109,14 @@ fun ChartNavBar(
             NavBtn("−", "отдалить", onZoomOut, Modifier.weight(1f))
             NavBtn("+", "приблизить", onZoomIn, Modifier.weight(1f))
             Spacer(Modifier.width(3.dp))
-            NavBtn("⌂", "сброс", onReset, Modifier.weight(1f))
+            // ── ЕДИНАЯ КНОПКА СБРОСА (10.12.2026) ───────────
+            // Было ДВЕ кнопки ⌂ (в ряду 1 и ряду 2) с разными
+            // действиями — путаница. Теперь одна: полный сброс
+            // масштаба + сдвига + сетки + будущего.
+            NavBtn("⌂", "полный сброс", {
+                onReset()
+                onResetGrid()
+            }, Modifier.weight(1f))
         }
 
         Spacer(Modifier.height(4.dp))
@@ -140,12 +147,12 @@ fun ChartNavBar(
             // Вертикаль: уже
             NavBtn("⇕+", "вертикаль уже", onScaleYIn, Modifier.weight(1f))
             Spacer(Modifier.width(3.dp))
-            // Сброс сетки
-            NavBtn("⌂", "стандартная сетка", onResetGrid, Modifier.weight(1f))
+            // Кнопка сброса УБРАНА из ряда 2 (10.12.2026) —
+            // теперь одна кнопка ⌂ в ряду 1 делает полный сброс.
 
             // Индикатор текущего расширения
             Text(
-                "×%.1f / %.1f".format(futureExt, yScale),
+                fmt("×%.1f / %.1f", futureExt, yScale),
                 color = GretaColors.accent.copy(alpha = 0.8f),
                 fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold,

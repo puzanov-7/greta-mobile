@@ -1,5 +1,5 @@
 package app.lavina.greta.ui.components
-
+import app.lavina.greta.util.fmt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
@@ -197,7 +198,9 @@ fun PriceChart(
     val fcBase = if (closedCandles.isNotEmpty()) closedCandles
                  else all.dropLast(1).ifEmpty { all }
     // ОСНОВНАЯ линия прогноза (micro_motion h=4 или фолбэк)
-    val fc = remember(predictions, fcBase) { expandForecast(predictions, fcBase, symbol) }
+    val fc = remember(predictions, fcBase) {
+        expandForecast(predictions, fcBase, symbol)
+    }
 
     // ── ПРИБЫЛЬНОСТЬ ЛИНИИ (09.12.2026) ──────────────────────
     // Бэктест: statistical h=4 — единственная модель с плюсовым
@@ -252,8 +255,14 @@ fun PriceChart(
     val maxWindow = total
     // Восстановленный windowSize зажимаем в [minWindow, maxWindow]
     val safeWindow = windowSize.coerceIn(minWindow, maxWindow)
-    // Правое поле: 20% окна, но не больше самого окна
-    val maxRightPad = (safeWindow * 0.20f).roundToInt().coerceAtLeast(1)
+    // ── ПРАВОЕ ПОЛЕ С УЧЁТОМ futureExtension (10.12.2026) ──
+    // БАГ: maxRightPad = 20% окна (≈14 свечей). Кнопка «вправо»
+    // упиралась в −14 и не двигала сетку.
+    //
+    // Требование: «смещение в будущее бесконечно». Умножаем
+    // 20% на futureExtension (0.2..50) → до 1000 свечей.
+    val maxRightPad = (safeWindow * 0.20f * futureExtension.coerceAtLeast(0.2f))
+        .roundToInt().coerceAtLeast(1)
     val maxOffset = (total - safeWindow).coerceAtLeast(0)
     // Восстановленный offset тоже зажимаем
     val safeOffset = offset.coerceIn(-maxRightPad, maxOffset)
@@ -331,6 +340,12 @@ fun PriceChart(
         Canvas(
             Modifier
                 .fillMaxSize()
+                // ── ОГРАНИЧЕНИЕ РИСОВАНИЯ (10.12.2026) ────────
+                // БАГ: без clipToBounds Canvas рисовал ЗА пределами
+                // своего слота — график накладывался на карточки
+                // мульти-тренда и кнопки навигации.
+                // Теперь всё строго внутри своего прямоугольника.
+                .clipToBounds()
                 // ═══════════════════════════════════════════════════
                 // УПРАВЛЕНИЕ ТОЛЬКО КНОПКАМИ
                 // ═══════════════════════════════════════════════════
@@ -491,13 +506,24 @@ private fun expandForecast(
     // иначе линия рисуется назад и «ломается».
     // СТАБИЛЬНАЯ точка отсчёта: последняя ЗАКРЫТАЯ свеча,
     // выровненная по шагу таймфрейма (не тиковая!).
-    val lastClosedT = run {
-        val nowSec = System.currentTimeMillis() / 1000L
-        val lastClosed = candles.lastOrNull { it.t + stepSecs <= nowSec }
-        (lastClosed ?: candles.last()).t
-    }
-    val lastT = lastClosedT
-    val lastC = candles.last().c
+    // ── ЕДИНАЯ ОПОРНАЯ СВЕЧА (10.12.2026) ───────────────────
+    // КРИТИЧЕСКИЙ БАГ: lastT и lastC брались от РАЗНЫХ свечей.
+    //   lastT = последняя ЗАКРЫТАЯ (09:00)
+    //   lastC = candles.last().c — ТЕКУЩАЯ незакрытая (10:00)
+    // Прогноз начинался в несуществующей точке (09:00, цена 10:00)
+    // → линия не совпадала с графиком цены.
+    //
+    // ТЕПЕРЬ: берём ОДНУ свечу — и для времени, и для цены.
+    // ── ЕДИНЫЙ ИСТОЧНИК: closedCandles (10.12.2026) ────────
+    // closedCandles — то, от чего строится прогноз (fcBase).
+    // Берём последнюю ЗАКРЫТУЮ свечу ИЗ ЭТОГО ЖЕ списка.
+    // Так lastT/lastC и прогноз гарантированно на одной свече.
+    // candles здесь = fcBase (УЖЕ только закрытые свечи — так
+    // передаёт PriceChart). Берём последнюю из них — единый
+    // источник для времени и цены прогноза.
+    val _lastClosedCandle = candles.last()
+    val lastT = _lastClosedCandle.t
+    val lastC = _lastClosedCandle.c
     // ── КУМУЛЯТИВНАЯ ТРАЕКТОРИЯ (09.12.2026) ────────────────
     // КРИТИЧЕСКИЙ ФИКС: сервер пишет `predicted_return` для
     // КАЖДОГО шага отдельно (доходность одного шага).
@@ -508,30 +534,69 @@ private fun expandForecast(
     //
     // ПРАВИЛЬНО: цена на шаге h = anchor * exp(СУММА ret[1..h]).
     // Это накопленная доходность — реальная траектория.
-    val _stepEntries = use
+    // groupBy → Map<Int, List<ForecastPoint>>. toList() даёт
+    // List<Map.Entry<Int, List<...>>>. Явный тип — чтобы компилятор
+    // не путался на WASM/JS-таргете.
+    val _stepMap: Map<Int, List<app.lavina.greta.data.ForecastPoint>> = use
         .filter { it.horizon > 0 }
         .groupBy { it.horizon }
-        .toSortedMap()
-        .entries
-        .toList()
+    val _stepEntries: List<Pair<Int, List<app.lavina.greta.data.ForecastPoint>>> =
+        _stepMap.entries
+            .sortedBy { e -> e.key }
+            .map { e -> e.key to e.value }
     // Сначала — средняя доходность каждого шага
     val _stepRets: List<Double> = _stepEntries.map { entry ->
-        entry.value.map { it.predictedReturn }.average().takeIf { it.isFinite() } ?: 0.0
+        entry.second.map { it.predictedReturn }.average().takeIf { it.isFinite() } ?: 0.0
     }
     // Затем — кумулятивная сумма по шагам
     var _cum = 0.0
     val byStep = _stepEntries.mapIndexed { idx, entry ->
-        val h = entry.key
-        val group = entry.value
+        val h = entry.first
+        val group = entry.second
         _cum += _stepRets.getOrElse(idx) { 0.0 }
-        val anchor = group.firstOrNull { it.anchorPrice > 0.0 }?.anchorPrice ?: lastC
-        val targetAt = group.firstOrNull { it.targetAt > 0 }?.targetAt
-            ?: (lastT + h * stepSecs)
+        // ── ANCHOR = ТЕКУЩАЯ ЦЕНА (10.12.2026) ───────────────
+        // БАГ: anchor_price сервера — цена на момент ПЕРЕСЧЁТА
+        // (может отличаться от текущей на 0.2-0.5%). Линия
+        // прогноза начиналась не от последней точки цены →
+        // визуальный разрыв.
+        //
+        // ТЕПЕРЬ: anchor = lastC (последняя ЗАКРЫТАЯ свеча).
+        // Стык линии цены и прогноза — идеальный.
+        // Форма (наклон) берётся из predicted_return — не меняется.
+        val anchor = lastC
+        // ── ТФ-НЕЗАВИСИМОЕ ВРЕМЯ (10.12.2026) ───────────────
+        // БАГ: сервер ВСЕГДА пишет target_at = base + h*3600
+        // (1 час), независимо от ТФ. На 1d 5 точек укладывались
+        // в 5 часов, а ось X растянута на 5 дней → линия
+        // «схлопывалась», не совпадала с ценой.
+        //
+        // ТЕПЕРЬ: время строим от ПОСЛЕДНЕЙ ЗАКРЫТОЙ свечи
+        // с шагом ТЕКУЩЕГО таймфрейма. target_at сервера
+        // игнорируется — он корректен только для 1h.
+        val targetAt = lastT + h * stepSecs
         // ЦЕНА = anchor × exp(СУММА шагов до h)
+        // ВАЖНО: anchor — это lastC (текущая цена). Первая точка
+        // прогноза УЖЕ включает первый шаг → разрыв с линией
+        // цены. Поэтому точка старта добавляется отдельно
+        // (см. ниже: FcPoint(startT, anchor, ...)).
         val price = anchor * exp(_cum)
         val band = price * 2.0 * sigma * sqrt(h.toDouble())
         FcPoint(targetAt, price, price - band, price + band)
     }
+
+    // ── СТАРТОВАЯ ТОЧКА = lastC (10.12.2026) ────────────────
+    // КРИТИЧЕСКИ ВАЖНО ДЛЯ СТЫКОВКИ:
+    // Первая точка byStep имеет цену anchor × exp(первый_шаг),
+    // то есть уже смещена. Линия цены заканчивается на lastC.
+    // Между ними — разрыв на величину первого шага.
+    //
+    // Решение: добавляем FcPoint(lastT, lastC, ...) в НАЧАЛО
+    // списка. Теперь линия прогноза начинается ровно там, где
+    // заканчивается линия цены.
+    val _fcWithStart = if (byStep.isNotEmpty()) {
+        val _first = byStep.first()
+        listOf(FcPoint(lastT, lastC, lastC, lastC)) + byStep
+    } else byStep
 
     // ── ТОЧКА СТАРТА ЛИНИИ = ANCHOR СЕРВЕРА ─────────────────
     // Между последней свечой и первой точкой прогноза рисуем
@@ -584,10 +649,21 @@ private fun expandForecast(
         val p0 = use.minByOrNull { it.horizon } ?: return emptyList()
         // ANCHOR — цена старта. Если сервер не дал — берём close
         // ПЕРВОЙ видимой свечи (стабильная величина), а не lastC.
-        val anchor = if (p0.anchorPrice > 0.0) p0.anchorPrice
-                     else (candles.firstOrNull()?.c ?: lastC)
+        // anchor = текущая цена (стык без разрыва)
+        val anchor = lastC
         // TARGET_AT — время окончания (с сервера, неизменно).
-        val targetT = if (p0.targetAt > 0) p0.targetAt else (lastT + stepSecs)
+        // ── ПРОГНОЗ = 6 ЧАСОВ (10.12.2026) ─────────────────
+        // БАГ: targetT = lastT + stepSecs. На ТФ=1m stepSecs=60
+        // → линия длиной 1 МИНУТА, а не 6 часов.
+        //
+        // Горизонт модели ВСЕГДА 6 часов (p0.horizon × 3600),
+        // независимо от ТФ отображения. Так линия всегда
+        // покрывает тот же период реального времени.
+        // Горизонт ФИКСИРОВАН: 6 часов (6 закрытых свечей по 1ч).
+        // Требование заказчика: «прогноз должен покрывать 6 часов».
+        // Не зависит от h модели (h=1 или h=4) и от ТФ отображения.
+        val _horizonSecs = 6L * 3600L
+        val targetT = lastT + _horizonSecs
         // ЦЕНА КОНЦА = anchor * exp(predicted_return). Одна точка —
         // одна цена. Прямая между ними.
         val endPrice = anchor * exp(p0.predictedReturn)
@@ -606,14 +682,33 @@ private fun expandForecast(
         //     startT = targetT - horizon * stepSecs
         // Тогда при новом ответе сервера (новый anchor/target_at)
         // линия просто «переезжает» целиком — без ползучего дрейфа.
-        val startT = targetT - p0.horizon.coerceAtLeast(1) * stepSecs
-        return listOf(
-            FcPoint(startT, anchor, anchor - band * 0.1, anchor + band * 0.1),
+        // ── СТАРТ = ПОСЛЕДНЯЯ СВЕЧА (10.12.2026) ────────────
+        // БАГ: startT = targetT - horizon * stepSecs
+        //   = targetT - 4 часа → линия начиналась В ПРОШЛОМ,
+        //   за 4 часа до текущей цены. Визуальный разрыв.
+        //
+        // ТЕПЕРЬ: startT = lastT (последняя закрытая свеча).
+        //   Линия идёт ОТ цены К прогнозу — идеальный стык.
+        val startT = lastT
+        val _res = listOf(
+            FcPoint(startT, anchor, anchor, anchor),
             FcPoint(targetT, endPrice, endPrice - band, endPrice + band),
         )
+        app.lavina.greta.data.GretaLog.info(
+            "fc-single: start t=${startT} med=${anchor} | " +
+            "lastT=${lastT} lastC=${lastC} | target=${targetT} end=${endPrice}"
+        )
+        return _res
     }
 
-    return byStep
+    // ДИАГНОСТИКА КООРДИНАТ (10.12.2026)
+    if (_fcWithStart.isNotEmpty()) {
+        app.lavina.greta.data.GretaLog.info(
+            "fc: start t=${_fcWithStart.first().t} med=${_fcWithStart.first().med} | " +
+            "lastT=${lastT} lastC=${lastC} | n=${_fcWithStart.size}"
+        )
+    }
+    return _fcWithStart
 }
 
 /**
@@ -776,6 +871,23 @@ private fun DrawScope.drawPrice(
         if (prefs.showHistory) {
             for (h in history) if (h.price > 0.0) add(h.price)
         }
+        // ── ТОЧКИ ТРЕНДА В ДИАПАЗОН Y (10.12.2026) ───────────
+        // БАГ: тренд идёт 46,321 → 50,907 (30 часов), а окно
+        // показывает ~47,800-48,000. Тренд вне диапазона Y →
+        // Canvas отсекает → «линия не отрисовывается».
+        //
+        // Добавляем ТОЛЬКО точки внутри видимого временного
+        // окна — чтобы далёкие участки не растягивали график.
+        if (trendLine != null && trendLine.ok) {
+            val _tLo = tMin.toLong()
+            val _tHi = tMax.toLong()
+            for (i in trendLine.x.indices) {
+                val _t = parseIsoToMs(trendLine.x[i])
+                if (_t <= 0L || _t < _tLo || _t > _tHi) continue
+                val _v = trendLine.y.getOrNull(i) ?: continue
+                if (_v.isFinite() && _v > 0.0) add(_v)
+            }
+        }
     }
     val lows = visWindow.map { it.l } + fc.map { it.lo } + anchorYs
     val highs = visWindow.map { it.h } + fc.map { it.hi } + anchorYs
@@ -797,8 +909,27 @@ private fun DrawScope.drawPrice(
     val yHi = _yCenter + _yHalf
     // Паддинг только расширяет, не сужает
     val _pad = (_ySpan * _yPadFactor).coerceAtLeast(0.0)
-    val _yLoFinal = yLo - _pad
-    val _yHiFinal = yHi + _pad
+    val _yLoBase = yLo - _pad
+    val _yHiBase = yHi + _pad
+
+    // ── ЕДИНАЯ СИСТЕМА КООРДИНАТ (10.12.2026) ──────────────
+    // АРХИТЕКТУРНОЕ ИСПРАВЛЕНИЕ.
+    //
+    // БЫЛО: yShift прибавлялся ТОЛЬКО к координате сетки
+    //   (yGrid = yOf + yShift). Сетка уезжала, данные стояли —
+    //   визуально сетка «плавала» независимо от линий/меток.
+    //
+    // СТАЛО: yShift меняет САМ диапазон видимости (yLo/yHi).
+    //   Все элементы (свечи, прогноз, коридор, метки, сетка)
+    //   используют один yOf — и двигаются ВМЕСТЕ с сеткой.
+    //
+    // Перевод пикселей в цену: priceShift = yShift / h * ySpan.
+    val _ySpanBase = (_yHiBase - _yLoBase).coerceAtLeast(1e-9)
+    val _yPriceShift = if (h > 0f) {
+        (yShift / h.toDouble()) * _ySpanBase
+    } else 0.0
+    val _yLoFinal = _yLoBase - _yPriceShift
+    val _yHiFinal = _yHiBase - _yPriceShift
     val ySpan = (_yHiFinal - _yLoFinal).coerceAtLeast(1e-9)
 
     // ── БЕЗОПАСНЫЕ КООРДИНАТЫ (10.12.2026) ──────────────────
@@ -817,14 +948,13 @@ private fun DrawScope.drawPrice(
         if (!r.isFinite()) return padT + h / 2f
         return padT + (1f - r) * h
     }
-    // yGrid — координата ТОЛЬКО для сетки и подписей оси.
-    // Сдвигается кнопками ⇕−/⇕+, данные не двигаются.
-    fun yGrid(v: Double) = yOf(v) + yShift
+    // yGrid УБРАН (10.12.2026): сетка теперь использует тот же
+    // yOf, что и данные — единая система координат.
 
     // сетка (можно отключить в настройках)
     for (i in 0..(if (prefs.showGrid) 4 else -1)) {
         val v = _yLoFinal + ySpan * i / 4.0
-        val y = yGrid(v)          // ← сетка сдвигается
+        val y = yOf(v)            // ← единая координата
         drawLine(GretaColors.grid, Offset(padL, y), Offset(padL + w, y), 1f)
         val t = measurer.measure(fmtShort(v), TextStyle(color = GretaColors.textDim, fontSize = 9.sp))
         drawText(t, topLeft = Offset(2f, y - t.size.height / 2f))
@@ -1015,6 +1145,19 @@ private fun DrawScope.drawPrice(
     // Рисуется ПУНКТИРНОЙ линией цвета карточки, поверх цены.
     // Появляется только при выборе карточки (RADIO):
     // одна линия за раз, цвет = цвет карточки на сайте.
+    // ДИАГНОСТИКА (10.12.2026):
+    if (trendLine != null) {
+        val _dbgT0 = if (trendLine.x.isNotEmpty()) parseIsoToMs(trendLine.x.first()) else 0L
+        val _dbgT1 = if (trendLine.x.isNotEmpty()) parseIsoToMs(trendLine.x.last()) else 0L
+        val _dbgY0 = if (trendLine.y.isNotEmpty()) trendLine.y.first() else 0.0
+        val _dbgY1 = if (trendLine.y.isNotEmpty()) trendLine.y.last() else 0.0
+        app.lavina.greta.data.GretaLog.info(
+            "trend-dbg: ok=${trendLine.ok} n=${trendLine.x.size} " +
+            "t0=$_dbgT0 t1=$_dbgT1 y0=${"%.2f".format(_dbgY0)} y1=${"%.2f".format(_dbgY1)} | " +
+            "canvas tMin=${tMin.toLong()} tMax=${tMax.toLong()} " +
+            "yLo=${"%.2f".format(_yLoFinal)} yHi=${"%.2f".format(_yHiFinal)}"
+        )
+    }
     if (trendLine != null && trendLine.ok && trendLine.x.size >= 2 &&
         trendLine.y.size == trendLine.x.size
     ) {
@@ -1026,55 +1169,89 @@ private fun DrawScope.drawPrice(
                 0xFF000000L or rgb
             )
         }
-        // Точки x приходят как ISO-даты — переводим в epoch ms.
-        // ── ФИЛЬТР ПО ВИДИМОМУ ОКНУ (10.12.2026) ──────────
-        // БАГ: сервер отдаёт 84 точки от 07.12 до 10.12.
-        // Без фильтра линия рисовалась ЗА ПРЕДЕЛАМИ экрана —
-        // визуально «не отрисовывается».
+        // ── ЛИНИЯ ТРЕНДА: ОБРЕЗКА ПО ГРАНИЦАМ (10.12.2026) ──
+        // ПРОБЛЕМА: тренд идёт 09.12 18:00 → 10.12 16:00 (22 ч),
+        // а видимое окно — 09.12 03:00 → 10.12 09:00.
+        // Линия выходила за границы с ОБЕИХ сторон; Canvas
+        // клипует, остаётся тонкая полоска — «линия не видна».
         //
-        // Теперь берём точки ТОЛЬКО в видимом окне + 1 точку
-        // слева и справа, чтобы линия корректно входила/выходила.
-        val _visFirst = vis.firstOrNull()?.t ?: 0L
-        val _visLast = vis.lastOrNull()?.t ?: 0L
-        val pts = mutableListOf<Pair<Long, Double>>()
+        // РЕШЕНИЕ: обрезаем линию по tMin/tMax вручную и
+        // интерполируем крайние точки, чтобы сегмент шёл
+        // от левого края до правого (или до реального конца).
+        val allPts = mutableListOf<Pair<Long, Double>>()
         for (i in trendLine.x.indices) {
             val tMs = parseIsoToMs(trendLine.x[i])
             if (tMs <= 0L) continue
             val v = trendLine.y[i]
             if (!v.isFinite()) continue
-            // оставляем всё в окне + запас по краям
-            if (_visLast > 0L && (tMs < _visFirst - 3_600_000L || tMs > _visLast + 3_600_000L)) continue
-            pts.add(tMs to v)
+            allPts.add(tMs to v)
         }
-        // Если после фильтра меньше 2 точек — рисуем первые/последние 2
-        // из полного набора (граничные случаи: окно уже данных).
-        if (pts.size < 2 && trendLine.x.size >= 2) {
-            pts.clear()
-            for (i in trendLine.x.indices) {
-                val tMs = parseIsoToMs(trendLine.x[i])
-                if (tMs > 0L && trendLine.y[i].isFinite()) pts.add(tMs to trendLine.y[i])
+        if (allPts.size >= 2) {
+            // ── ОБРЕЗКА С ЗАПАСОМ (10.12.2026) ────────────────
+            // БАГ: обрезали строго по tMin/tMax. Если окно узкое
+            // (50 минут на 1m), тренд (24 часа) обрезался до
+            // 1 точки → «не рисуется».
+            //
+            // Теперь: берём ВСЕ точки тренда, но крайние
+            // интерполируем. Если после обрезки < 2 точек —
+            // рисуем ПОЛНУЮ линию (Canvas обрежет по canvas).
+            val tLo = tMin.toLong() - 86_400_000L * 30L   // −30 дней запаса
+            val tHi = tMax.toLong() + 86_400_000L * 30L   // +30 дней
+            val clipped = mutableListOf<Pair<Long, Double>>()
+            // Линейная интерполяция значения в момент t
+            fun valueAt(t: Long): Double {
+                if (t <= allPts.first().first) return allPts.first().second
+                if (t >= allPts.last().first) return allPts.last().second
+                for (k in 1 until allPts.size) {
+                    val (ta, va) = allPts[k - 1]
+                    val (tb, vb) = allPts[k]
+                    if (t in ta..tb) {
+                        if (tb == ta) return va
+                        val f = (t - ta).toDouble() / (tb - ta).toDouble()
+                        return va + (vb - va) * f
+                    }
+                }
+                return allPts.last().second
             }
-        }
-        if (pts.size >= 2) {
-            val tp = Path()
-            var started = false
-            for ((t, v) in pts) {
-                val x = xOf(t)
-                val y = yOf(v)
-                if (!started) { tp.moveTo(x, y); started = true } else tp.lineTo(x, y)
+            // Точка на левой границе (если линия начинается раньше)
+            if (allPts.first().first < tLo) {
+                clipped.add(tLo to valueAt(tLo))
             }
-            drawPath(
-                tp,
-                col,
-                style = Stroke(
-                    width = 2f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 5f)),
-                ),
-            )
-            // Легкая подсветка точек на концах, чтобы линия была заметна
-            val first = pts.first(); val last = pts.last()
-            drawCircle(col, 3.5f, Offset(xOf(first.first), yOf(first.second)))
-            drawCircle(col, 4.5f, Offset(xOf(last.first), yOf(last.second)))
+            // Все точки внутри окна
+            for (pt in allPts) {
+                if (pt.first in tLo..tHi) clipped.add(pt)
+            }
+            // Точка на правой границе (если линия продолжается дальше)
+            if (allPts.last().first > tHi) {
+                clipped.add(tHi to valueAt(tHi))
+            }
+            // Если после обрезки осталось < 2 точек — линия целиком
+            // вне окна, рисовать нечего
+            if (clipped.size >= 2) {
+                val tp = Path()
+                var started = false
+                for ((t, v) in clipped) {
+                    val x = xOf(t)
+                    val y = yOf(v)
+                    if (!started) { tp.moveTo(x, y); started = true } else tp.lineTo(x, y)
+                }
+                drawPath(
+                    tp,
+                    col,
+                    style = Stroke(
+                        width = 2f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 5f)),
+                    ),
+                )
+                // Кружки только на РЕАЛЬНЫХ концах линии (внутри окна)
+                val inWindow = allPts.filter { it.first in tLo..tHi }
+                if (inWindow.isNotEmpty()) {
+                    val f = inWindow.first()
+                    val l = inWindow.last()
+                    drawCircle(col, 3.5f, Offset(xOf(f.first), yOf(f.second)))
+                    drawCircle(col, 4.5f, Offset(xOf(l.first), yOf(l.second)))
+                }
+            }
         }
     }
 
@@ -1164,7 +1341,7 @@ private fun DrawScope.drawPrice(
     //     который цена пробьёт, а не текущая цена;
     //   • показываем только те метки, что попали в видимое окно
     //     ИЛИ находятся в будущем (за правым краем).
-    val nowSec0 = System.currentTimeMillis() / 1000L
+    val nowSec0 = app.lavina.greta.data.currentTimeMillis() / 1000L
     val visibleT0 = vis.first().t
     val visibleT1 = vis.last().t
     // ── ТОЛЬКО ПРОБОИ НА ГРАФИКЕ ────────────────────────────
@@ -1179,7 +1356,17 @@ private fun DrawScope.drawPrice(
         .sortedBy { it.targetAt }
 
     var alreadyDrawn = 0
-    if (prefs.showBreakouts) for ((i, u) in sortedUp.withIndex()) {
+    // ── ДЕДУПЛИКАЦИЯ ПРОБОЕВ (10.12.2026) ───────────────────
+    // Сервер отдаёт 4 пробоя (short/mid/long/macro) с ОДИНАКОВЫМ
+    // anchor=47,884.43. Это разные горизонты одного пробоя.
+    // На графике — 4 треугольника подряд (визуальный шум).
+    // Группируем по (direction, anchor), берём максимальную
+    // уверенность. Рисуем ОДИН треугольник на пробой.
+    val _dedupUpcoming = sortedUp
+        .groupBy { up -> up.direction + "@" + kotlin.math.round(up.anchor * 100.0) }
+        .map { (_, list) -> list.maxByOrNull { it.probUp } ?: list.first() }
+        .sortedBy { it.targetAt }
+    if (prefs.showBreakouts) for ((i, u) in _dedupUpcoming.withIndex()) {
         // Метка должна быть либо в окне, либо в будущем.
         val isFuture = u.targetAt > nowSec0
         val inWindow = u.targetAt >= visibleT0 && u.targetAt <= visibleT1
@@ -1211,12 +1398,11 @@ private fun DrawScope.drawPrice(
         // Y — уровень якоря (цена, которую пробьют)
         val anchorY = yOf(u.anchor)
 
-        // Вертикаль
-        drawLine(
-            lineCol.copy(alpha = 0.45f),
-            Offset(x, padT), Offset(x, padT + h), 1f,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)),
-        )
+        // ── ВЕРТИКАЛЬ ПРОБОЯ УБРАНА (10.12.2026) ─────────────
+        // БАГ: вертикальная пунктирная линия через ВЕСЬ график
+        // визуально принималась за «линию тренда», которая
+        // должна появляться только при нажатии карточки.
+        // Оставляем ТОЛЬКО треугольник на уровне якоря.
 
         // Треугольник — НА УРОВНЕ ЯКОРЯ (цена, которую пробьют),
         // а не у нижнего края. Так видно, куда именно ждём выход.
@@ -1235,47 +1421,11 @@ private fun DrawScope.drawPrice(
         tri.close()
         drawPath(tri, lineCol.copy(alpha = 0.9f))
 
-        // ── ПОДПИСЬ ПРОБОЯ (тот же формат, что в дашборде) ──
-        // «▼90% ~10м»
-        //   ▼   — направление;
-        //   90% — вероятность направления;
-        //   ~   — срок ПРИБЛИЗИТЕЛЬНЫЙ;
-        //   10м — через сколько ожидается.
-        // Процент точности времени (T39%) НЕ показываем — по
-        // требованию заказчика он убран как лишний шум.
-        val prevT = if (i > 0) sortedUp[i - 1].targetAt else 0L
-        if (i == 0 || u.targetAt - prevT > 1800L) {
-            val dirProb = if (up) u.probUp else (1.0 - u.probUp)
-            val pct = (dirProb * 100).toInt().coerceIn(10, 90)
-            val mark = if (up) "▲" else "▼"
-            val eta = etaShort(u.targetAt)
-            // Масштаб в подписи: К(12ч) С(48ч) Н(7д) М(30д)
-            val scTag = when (u.scale) {
-                "short" -> "К"
-                "mid" -> "С"
-                "long" -> "Н"
-                "macro" -> "М"
-                else -> ""
-            }
-            val label = if (scTag.isNotEmpty()) "$scTag$mark$pct% ~$eta"
-                        else "$mark$pct% ~$eta"
-            val txt = measurer.measure(
-                label,
-                TextStyle(
-                    color = lineCol.copy(alpha = 0.95f),
-                    fontSize = 8.5.sp,
-                ),
-            )
-            // Плашка под текст — чтобы читалось на любом фоне
-            val tx = (x - txt.size.width / 2f).coerceIn(padL, padL + w - txt.size.width)
-            drawRoundRect(
-                color = GretaColors.bg.copy(alpha = 0.85f),
-                topLeft = Offset(tx - 3f, yBase + 4f),
-                size = Size(txt.size.width + 6f, txt.size.height + 2f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f, 3f),
-            )
-            drawText(txt, topLeft = Offset(tx, yBase + 5f))
-        }
+        // ── ПОДПИСИ ПРОБОЯ УБРАНЫ (10.12.2026) ───────────────
+        // Заказчик: «убрать ~85% ~6ч и тому подобное — оставить
+        // только метки пробоя, будущие и старые».
+        //
+        // Треугольник остаётся, текст — нет. Чистый график.
         alreadyDrawn++
     }
 
@@ -1360,22 +1510,22 @@ private fun DrawScope.drawPrice(
 // ── форматирование ────────────────────────────────────────────────
 
 fun fmtVol(v: Double): String = when {
-    v >= 1_000_000_000 -> "%.2f млрд".format(v / 1_000_000_000)
-    v >= 1_000_000 -> "%.2f млн".format(v / 1_000_000)
-    v >= 1000 -> "%.1f тыс.".format(v / 1000)
-    else -> "%.0f".format(v)
+    v >= 1_000_000_000 -> fmt("%.2f млрд", v / 1_000_000_000)
+    v >= 1_000_000 -> fmt("%.2f млн", v / 1_000_000)
+    v >= 1000 -> fmt("%.1f тыс.", v / 1000)
+    else -> fmt("%.0f", v)
 }
 
 fun fmt(v: Double): String = when {
     abs(v) >= 1000 -> "%,.2f".format(v)
-    abs(v) >= 1 -> "%.2f".format(v)
-    else -> "%.4f".format(v)
+    abs(v) >= 1 -> fmt("%.2f", v)
+    else -> fmt("%.4f", v)
 }
 
 fun fmtShort(v: Double): String = when {
     abs(v) >= 1000 -> "%,.0f".format(v)
-    abs(v) >= 1 -> "%.1f".format(v)
-    else -> "%.3f".format(v)
+    abs(v) >= 1 -> fmt("%.1f", v)
+    else -> fmt("%.3f", v)
 }
 
 expect fun formatTs(ts: Long): String
@@ -1387,16 +1537,16 @@ expect fun formatTsShort(ts: Long): String
  * Используется в подписи пробоя рядом с «~» (приблизительно).
  */
 private fun etaShort(targetAt: Long): String {
-    val nowSec = System.currentTimeMillis() / 1000L
+    val nowSec = app.lavina.greta.data.currentTimeMillis() / 1000L
     val dsec = (targetAt - nowSec).coerceAtLeast(0L)
     val hh = dsec / 3600.0
     return when {
         hh < 1.0 -> "${maxOf(1, (hh * 60).toInt())}м"
         hh < 6.0 -> {
-            val half = (Math.round(hh * 2) / 2.0)
+            val half = (kotlin.math.round(hh * 2) / 2.0)
             if (half % 1.0 == 0.0) "${half.toInt()}ч" else "${half}ч"
         }
-        else -> "${Math.round(hh)}ч"
+        else -> "${kotlin.math.round(hh)}ч"
     }
 }
 

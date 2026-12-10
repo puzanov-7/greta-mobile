@@ -39,7 +39,6 @@ class NewsCache(
         else title.trim().lowercase()
 
     /** Текущий список (без просроченных). */
-    @Synchronized
     fun get(): List<Entry> {
         purgeExpired()
         return items.values.sortedByDescending { it.publishedAt }
@@ -49,7 +48,6 @@ class NewsCache(
      * Добавляет новости, отбрасывая дубли и просроченные.
      * Возвращает количество реально новых записей.
      */
-    @Synchronized
     fun putAll(incoming: List<Entry>): Int {
         purgeExpired()
         var added = 0
@@ -72,7 +70,6 @@ class NewsCache(
      * Сервер сказал, что эти новости НЕ должны показываться
      * (не прошли модерацию / устарели / дубли) — убираем их.
      */
-    @Synchronized
     fun removeRejected(rejectedUrls: Set<String>, rejectedTitles: Set<String>) {
         val toRemove = items.entries.filter { (_, e) ->
             e.url.lowercase() in rejectedUrls || e.title.lowercase() in rejectedTitles
@@ -81,14 +78,11 @@ class NewsCache(
     }
 
     /** Очистить полностью (например, при смене актива). */
-    @Synchronized
     fun clear() = items.clear()
 
-    @Synchronized
     fun size(): Int = items.size
 
     /** Убирает записи старше TTL. */
-    @Synchronized
     fun purgeExpired() {
         val cutoff = nowMs() - ttlSec * 1000
         val old = items.entries.filter { it.value.storedAtMs < cutoff }.map { it.key }

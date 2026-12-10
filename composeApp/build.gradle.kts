@@ -15,6 +15,30 @@ kotlin {
         }
     }
 
+    // ── WASM JS (10.12.2026) ────────────────────────────────
+    // Запуск того же Compose UI в браузере — для отладки без
+    // эмулятора/десктопа. Тот же commonMain-код.
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs {
+        moduleName = "composeApp"
+        browser {
+            commonWebpackConfig {
+                outputFileName = "composeApp.js"
+            }
+        }
+        binaries.executable()
+    }
+
+    // ── JVM DESKTOP (10.12.2026) ─────────────────────────────
+    // Для локального просмотра UI без эмулятора: у сервера нет
+    // KVM, Android-эмулятор не запускается. Desktop-таргет
+    // запускается на обычной JVM и показывает тот же Compose UI.
+    jvm("desktop") {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_11)
+        }
+    }
+
     sourceSets {
         val commonMain by getting {
             dependencies {
@@ -43,6 +67,17 @@ kotlin {
                 implementation("androidx.core:core-ktx:1.13.1")
             }
         }
+        val wasmJsMain by getting {
+            dependencies {
+                implementation("io.ktor:ktor-client-js:3.0.3")
+            }
+        }
+        val desktopMain by getting {
+            dependencies {
+                implementation(compose.desktop.currentOs)
+                implementation("io.ktor:ktor-client-cio:3.0.3")
+            }
+        }
     }
 }
 
@@ -58,8 +93,8 @@ android {
         applicationId = "app.lavina.greta"
         minSdk = 24
         targetSdk = 35
-        versionCode = 37
-        versionName = "3.17.0"
+        versionCode = 38
+        versionName = "3.18.0"
     }
 
     compileOptions {
@@ -126,5 +161,13 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+
+// ── DESKTOP APPLICATION (локальный просмотр UI) ────────────
+compose.desktop {
+    application {
+        mainClass = "app.lavina.greta.MainKt"
     }
 }

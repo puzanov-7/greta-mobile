@@ -103,7 +103,7 @@ fun GretaMark(size: Int = 22) {
         // Углы пяти осей: -90, -18, 54, 126, 198 градусов
         val angles = floatArrayOf(0f, 72f, 144f, 216f, 288f)
         fun px(v: Float, a: Float): Offset {
-            val rad = Math.toRadians((a - 90f).toDouble()).toFloat()
+            val rad = ((a - 90f).toDouble() * kotlin.math.PI / 180.0).toFloat()
             return Offset(cx + r * v * cos(rad), cy + r * v * sin(rad))
         }
 

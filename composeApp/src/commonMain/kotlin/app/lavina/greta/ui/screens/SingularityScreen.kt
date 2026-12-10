@@ -210,13 +210,32 @@ private fun MultiAssetModelCard(
 
             Spacer(Modifier.height(6.dp))
 
-            // Две паутинки бок о бок
+            // Две паутинки бок о бок — БЕЗ повторного заголовка.
+            // Заголовок («Бустинг») уже нарисован выше. Внутри
+            // ArenaModelCard тоже есть заголовок — отсюда визуальный
+            // дубль. Передаём пустой display, чтобы его не рисовать.
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                ArenaModelCard(btc ?: app.lavina.greta.data.ArenaModel(symbol = "BTCUSDT", display = "$display · BTC"), Modifier.weight(1f))
-                ArenaModelCard(xau ?: app.lavina.greta.data.ArenaModel(symbol = "XAUUSDT", display = "$display · XAU"), Modifier.weight(1f))
+                Box(Modifier.weight(1f)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("BTC", color = GretaColors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        ArenaModelCard(
+                            btc ?: app.lavina.greta.data.ArenaModel(symbol = "BTCUSDT", display = ""),
+                            Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("XAU", color = GretaColors.warn, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        ArenaModelCard(
+                            xau ?: app.lavina.greta.data.ArenaModel(symbol = "XAUUSDT", display = ""),
+                            Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(6.dp))

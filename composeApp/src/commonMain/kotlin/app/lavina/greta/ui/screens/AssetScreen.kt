@@ -1,5 +1,5 @@
 package app.lavina.greta.ui.screens
-
+import app.lavina.greta.util.fmt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -250,7 +251,7 @@ fun AssetScreen(
     // Первичная загрузка
     LaunchedEffect(symbol) {
         loadAll()
-        android.util.Log.i("GretaChart",
+        app.lavina.greta.data.GretaLog.info(
             "chart $symbol: candles=${chart?.candles?.size} " +
             "preds=${chart?.predictions?.size} bo=${chart?.breakouts?.size} " +
             "upcoming=${chart?.upcoming?.size}")
@@ -548,7 +549,7 @@ private fun MarketTab(
     // у них close фиксирован и линия стоит стабильно.
     val closedCandles = remember(candlesForChart, timeframe) {
         val stepSecs = timeframeSeconds(timeframe)
-        val nowSec = System.currentTimeMillis() / 1000L
+        val nowSec = app.lavina.greta.data.currentTimeMillis() / 1000L
         // Свеча считаетсь закрытой, если её начало + шаг <= сейчас.
         candlesForChart.filter { it.t + stepSecs <= nowSec }
             .ifEmpty { candlesForChart.dropLast(1) }
@@ -575,7 +576,7 @@ private fun MarketTab(
                 fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(10.dp))
             Text(
-                "${if (chg >= 0) "+" else ""}${"%.2f".format(chg)}%",
+                "${if (chg >= 0) "+" else ""}${fmt("%.2f", chg)}%",
                 color = chgColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -645,7 +646,14 @@ private fun MarketTab(
             serverBand = serverBand,
             futureExtension = futureExt,
             yScale = yScale,
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            // ── ОГРАНИЧЕНИЕ СЛОТА ГРАФИКА (10.12.2026) ──────
+            // БАГ: график рисовался ПОВЕРХ карточек и кнопок.
+            // clipToBounds гарантирует, что Canvas не выйдет
+            // за пределы своего слота в Column.
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clipToBounds(),
         )
 
 
@@ -680,7 +688,12 @@ private fun MarketTab(
                     trendLine = null
                 } else {
                     trendScope.launch {
-                        trendLine = api.trendLine(symbol, sc)
+                        app.lavina.greta.data.GretaLog.info("trend: запрос $symbol/$sc")
+                        val tl = api.trendLine(symbol, sc)
+                        app.lavina.greta.data.GretaLog.info(
+                            "trend: ответ ok=${tl?.ok} x=${tl?.x?.size} y=${tl?.y?.size}"
+                        )
+                        trendLine = tl
                     }
                 }
             },

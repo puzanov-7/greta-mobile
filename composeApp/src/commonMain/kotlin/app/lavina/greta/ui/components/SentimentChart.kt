@@ -1,5 +1,5 @@
 package app.lavina.greta.ui.components
-
+import app.lavina.greta.util.fmt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -57,7 +57,7 @@ fun SentimentChart(
         val raw = points.sortedBy { it.t }
         if (raw.size < 3) return@remember raw
         val n = raw.size
-        var win = maxOf(3, minOf(9, Math.round(n * 0.15f).toInt()))
+        var win = maxOf(3, minOf(9, kotlin.math.round(n * 0.15f).toInt()))
         if (win % 2 == 0) win += 1
         val half = win / 2
         val out = ArrayList<app.lavina.greta.data.SentimentPoint>(n)
@@ -106,7 +106,7 @@ fun SentimentChart(
             Text("Фон рынка: ", color = GretaColors.textDim, fontSize = 11.sp)
             Text(tone, color = toneColor, fontSize = 11.sp)
             Spacer(Modifier.width(12.dp))
-            Text("сейчас ${"%.2f".format(lastScore)}",
+            Text("сейчас ${fmt("%.2f", lastScore)}",
                 color = GretaColors.text, fontSize = 11.sp)
         }
         Canvas(
@@ -189,7 +189,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSentiment(
             strokeWidth = if (v == 0.0) 1.5f else 1f,
         )
         val t = measurer.measure(
-            "%.1f".format(v),
+            fmt("%.1f", v),
             style = TextStyle(color = GretaColors.textDim, fontSize = 9.sp),
         )
         drawText(t, topLeft = Offset(2f, y - t.size.height / 2f))
@@ -278,14 +278,38 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSentiment(
                        .sortedBy { it.t }
     for (p in drawNews) {
         val x = xOf(p.t)
-        val y = yOf(p.score)
+        val yLine = yOf(p.score)
         val col = when {
             p.score > 0.02 -> Color(0xFF2ECC71)
             p.score < -0.02 -> Color(0xFFE74C3C)
             else -> Color(0xFF8B95A7)
         }
-        // Размер по количеству новостей: 3..8 px
+        // ── СМЕЩЕНИЕ ОТ ЛИНИИ (10.12.2026) ───────────────────
+        // БАГ: точки рисовались ровно на линии, перекрывая её.
+        // Заказчик: «должны быть выше или ниже».
+        //
+        // Смещение по знаку score:
+        //   > +0.02 → выше линии (вверх, «хорошая новость»)
+        //   < −0.02 → ниже линии (вниз, «плохая новость»)
+        //   нейтрально → чуть выше
+        // Величина 10-14 px — точки не сливаются с линией.
         val sz = (2.8f + (p.news.coerceIn(1, 200) / 200f) * 5.2f)
+        val offsetPx = when {
+            p.score > 0.02 -> -(sz + 9f)   // вверх (Y растёт вниз)
+            p.score < -0.02 -> (sz + 9f)   // вниз
+            else -> -(sz + 6f)
+        }
+        val y = yLine + offsetPx
+
+        // Тонкая вертикальная «ножка» от линии к точке —
+        // видно, к какой точке графика относится новость.
+        drawLine(
+            color = col.copy(alpha = 0.35f),
+            start = Offset(x, yLine),
+            end = Offset(x, y - if (offsetPx < 0) -sz else sz),
+            strokeWidth = 1f,
+        )
+        // Сама точка
         drawCircle(Color.White.copy(alpha = 0.30f), sz + 1.2f, Offset(x, y))
         drawCircle(col, sz, Offset(x, y))
     }

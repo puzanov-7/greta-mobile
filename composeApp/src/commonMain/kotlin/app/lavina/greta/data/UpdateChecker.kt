@@ -1,4 +1,5 @@
 package app.lavina.greta.data
+import app.lavina.greta.util.fmt
 
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
@@ -76,8 +77,8 @@ class UpdateChecker(private val api: GretaApi) {
 
     /** Человекочитаемый размер APK. */
     fun prettySize(bytes: Long): String = when {
-        bytes >= 1_048_576 -> "%.1f МБ".format(bytes / 1_048_576.0)
-        bytes >= 1024 -> "%d КБ".format(bytes / 1024)
+        bytes >= 1_048_576 -> fmt("%.1f МБ", bytes / 1_048_576.0)
+        bytes >= 1024 -> fmt("%d КБ", bytes / 1024)
         else -> "$bytes Б"
     }
 }

@@ -1,5 +1,5 @@
 package app.lavina.greta.ui.screens
-
+import app.lavina.greta.util.fmt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -141,7 +141,7 @@ private fun AssetCard(a: AssetOverview, onClick: () -> Unit) {
                     color = GretaColors.textDim, fontSize = 11.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("${"%.1f".format(accPct)}%",
+                Text("${fmt("%.1f", accPct)}%",
                     color = accColor,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold)

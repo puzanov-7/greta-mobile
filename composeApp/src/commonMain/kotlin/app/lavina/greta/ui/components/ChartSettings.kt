@@ -41,7 +41,11 @@ data class ChartPreferences(
     val showHistory: Boolean = true,
     val showRightAxis: Boolean = true,
     val showVolume: Boolean = false,
-    val defaultWindow: Int = 72,
+    // ── ОКНО КАК НА ДАШБОРДЕ (10.12.2026) ───────────────────
+    // Дашборд: zoom_factor=0.75 → последние 25% свечей.
+    // При 500 свечах = 125 свечей.
+    // Раньше 72 — шкала была уже, графики «не совпадали».
+    val defaultWindow: Int = 125,
 )
 
 enum class ChartStyle(val label: String) {

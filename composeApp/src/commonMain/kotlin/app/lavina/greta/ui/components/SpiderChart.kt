@@ -1,5 +1,5 @@
 package app.lavina.greta.ui.components
-
+import app.lavina.greta.util.fmt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -51,8 +51,10 @@ fun ArenaModelCard(
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Заголовок с короной/мечами
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Заголовок с короной/мечами — только если display не пуст.
+        // Пустой display = вложенная карточка (MultiAssetModelCard
+        // уже нарисовал свой заголовок) — не дублируем.
+        if (model.display.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 model.display,
                 color = GretaColors.text,
@@ -79,7 +81,7 @@ fun ArenaModelCard(
             val names = listOf("Т", "К", "О", "С", "Н")
 
             fun px(v: Float, a: Float): Offset {
-                val rad = Math.toRadians((a - 90f).toDouble()).toFloat()
+                val rad = ((a - 90f).toDouble() * kotlin.math.PI / 180.0).toFloat()
                 return Offset(cx + r * v * cos(rad), cy + r * v * sin(rad))
             }
 
@@ -129,7 +131,7 @@ fun ArenaModelCard(
         }
 
         Text(
-            "%.3f%%".format(acc * 100),
+            fmt("%.3f%%", acc * 100),
             color = color,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,

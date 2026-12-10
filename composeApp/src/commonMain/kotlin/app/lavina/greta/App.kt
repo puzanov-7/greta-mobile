@@ -28,7 +28,6 @@ import app.lavina.greta.data.SyncClient
 import app.lavina.greta.data.WalletInfo
 import app.lavina.greta.data.UpdateChecker
 import app.lavina.greta.data.VersionInfo
-import androidx.compose.ui.platform.LocalContext
 import app.lavina.greta.data.Updater
 import app.lavina.greta.ui.screens.AssetScreen
 import app.lavina.greta.ui.screens.TokensScreen
@@ -100,7 +99,6 @@ fun App(
     //   0 — простаивает, 1 — качаем, 2 — проверяем, 3 — ставим, -1 — ошибка
     var updStage by remember { mutableIntStateOf(0) }
     var updError by remember { mutableStateOf("") }
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -255,9 +253,12 @@ fun App(
             confirmButton = {
                 when (updStage) {
                     0 -> TextButton(onClick = {
-                        val act = ctx as? android.app.Activity
-                        if (act == null) {
-                            updError = "Не удалось определить активность"; updStage = -1
+                        // Android-специфика вынесена в expect-функцию
+                        // (10.12.2026): commonMain не должен зависеть
+                        // от android.app.Activity — иначе desktop
+                        // таргет не собирается.
+                        if (!platformCanInstallApk()) {
+                            updError = "Установка недоступна"; updStage = -1
                             return@TextButton
                         }
                         // Разрешение на установку из этого источника
@@ -439,3 +440,6 @@ expect fun currentBuildNumber(): Int
 
 /** Текущая версия приложения (BuildConfig.VERSION_NAME). */
 expect fun currentVersionName(): String
+
+/** Можно ли устанавливать APK (Android) или это desktop. */
+expect fun platformCanInstallApk(): Boolean
