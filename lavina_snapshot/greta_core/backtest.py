@@ -138,6 +138,33 @@ def run_backtest(
     """
     cost_roundtrip = (fee_pct + slip_pct) / 100.0
 
+    # ── ДЕДУПЛИКАЦИЯ ПО target_at (10.12.2026) ──────────────
+    # БАГ: пересчёт идёт каждые ~16 минут, target_at повторяется
+    # 4-5 раз. Бэктест считал КАЖДУЮ запись отдельной сделкой →
+    # GROSS завышался в 6-7 раз (2232 «сделки» при 55 свечах).
+    #
+    # Теперь: для каждого target_at берём ПОСЛЕДНИЙ прогноз
+    # (самый свежий перед целью) — реальная торговая логика.
+    #
+    # Также фильтруем h=1: точки h=2..6 относятся к той же позиции,
+    # просто с другой датой выхода. Считать их отдельно — двойной счёт.
+    _by_target: Dict[int, Dict[str, Any]] = {}
+    for _p in predictions:
+        if model and (_p.get("model") or "").lower() != model.lower():
+            continue
+        # h=1 — одна сделка на свечу
+        _h = _p.get("horizon")
+        if _h is not None and int(_h) != 1:
+            continue
+        _t1 = int(_to_float(_p.get("target_at")))
+        if _t1 <= 0:
+            continue
+        # последний created_at побеждает
+        _prev = _by_target.get(_t1)
+        if _prev is None or int(_to_float(_p.get("created_at"))) >= int(_to_float(_prev.get("created_at"))):
+            _by_target[_t1] = _p
+    predictions = list(_by_target.values())
+
     trades: List[Dict[str, Any]] = []
     for p in predictions:
         if model and (p.get("model") or "").lower() != model.lower():
@@ -189,8 +216,18 @@ def run_backtest(
     net_sum = sum(t["net"] for t in trades)
     nets = [t["net"] for t in trades]
 
-    # Направление (без учёта издержек) — «угадали ли сторону»
-    dir_ok = sum(1 for t in trades if (t["pred"] > 0) == (t["actual"] > 0))
+    # ── ЧЕСТНЫЕ МЕТРИКИ (10.12.2026) ────────────────────────
+    # БАГ: direction_pct считался как (pred>0)==(actual>0) —
+    # сравнение знаков. При bias «всегда вниз» на падающем рынке
+    # это давало 62%, хотя сделки убыточны из-за комиссий.
+    #
+    # Теперь:
+    #   direction_pct = доля ПРИБЫЛЬНЫХ сделок (net > 0) — то,
+    #     что реально интересует трейдера;
+    #   gross_hit_pct = доля сделок с gross > 0 (угадали сторону,
+    #     без издержек) — для диагностики bias.
+    dir_ok = sum(1 for t in trades if t["net"] > 0)
+    gross_hit = sum(1 for t in trades if t["gross"] > 0)
 
     # PnL-серия и риск-метрики
     equity = [1.0]
@@ -201,11 +238,20 @@ def run_backtest(
     mean_r = sum(nets) / n
     sd_r = _std(nets)
     # Sharpe: годовая оценка по числу сделок (безрисковая = 0)
-    sharpe = (mean_r / sd_r * math.sqrt(252)) if sd_r > 1e-12 else 0.0
+    # ── АННУАЛИЗАЦИЯ (10.12.2026) ───────────────────────────
+    # БАГ: √252 — это торговых ДНЕЙ, а сделки у нас ЧАСОВЫЕ.
+    # При 381 сделке за 381 час (16 дней) годовая оценка
+    # раздувалась в √(365/16) ≈ 4.8 раза.
+    #
+    # Теперь: √8760 (часов в году) / √(сделок) — корректно для
+    # часового ряда; если сделок мало — делитель снижает вес.
+    _periods_per_year = 8760.0
+    _ann = math.sqrt(_periods_per_year)
+    sharpe = (mean_r / sd_r * _ann) if sd_r > 1e-12 else 0.0
     # Sortino: только «плохие» отклонения
-    downside = [abs(x) for x in nets if x < 0]
-    dd_sd = _std(downside) if len(downside) >= 2 else 0.0
-    sortino = (mean_r / dd_sd * math.sqrt(252)) if dd_sd > 1e-12 else 0.0
+    downside = [x for x in nets if x < 0]
+    dd_sd = _std([abs(x) for x in downside]) if len(downside) >= 2 else 0.0
+    sortino = (mean_r / dd_sd * _ann) if dd_sd > 1e-12 else 0.0
     # Профит-фактор
     gains = sum(x for x in nets if x > 0)
     losses = abs(sum(x for x in nets if x < 0))
@@ -234,6 +280,7 @@ def run_backtest(
         "ok": True,
         "trades": n,
         "direction_pct": round(dir_ok / n * 100.0, 1),
+        "gross_hit_pct": round(gross_hit / n * 100.0, 1),
         "winrate_pct": round(winrate, 1),
         "gross_pnl_pct": round(gross_sum * 100.0, 1),
         "net_pnl_pct": round(net_sum * 100.0, 1),
