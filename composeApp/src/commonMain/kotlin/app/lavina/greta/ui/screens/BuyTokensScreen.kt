@@ -1,0 +1,215 @@
+package app.lavina.greta.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.lavina.greta.data.*
+import app.lavina.greta.ui.theme.GretaColors
+import kotlinx.coroutines.launch
+
+/**
+ * ЭКРАН ПОКУПКИ ТОКЕНОВ (10.12.2026).
+ *
+ * Заказчик: «подключить покупку токенов, реализовать
+ * инфраструктуру в приложении».
+ *
+ * Логика:
+ *  1. Загружаем пакеты с сервера (/mobile/packages).
+ *  2. Пользователь выбирает пакет.
+ *  3. Оформляем заказ (/order/create) — статус pending.
+ *  4. Оплата (заглушка: подтверждаем сразу) → /order/confirm.
+ *  5. Сервер начисляет токены через ACID-ledger.
+ *
+ * ПРИМЕЧАНИЕ: настоящая платёжка подключается позже —
+ * структура готова, достаточно заменить шаг 4.
+ */
+@Composable
+fun BuyTokensScreen(
+    api: GretaApi?,
+    deviceHash: String,
+    deviceInfo: String,
+    balance: Long,
+    onBalance: (Long) -> Unit,
+    onBack: () -> Unit,
+) {
+    var packages by remember { mutableStateOf<List<TokenPackage>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var selected by remember { mutableStateOf<TokenPackage?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        val r = api?.packages()
+        packages = r?.items ?: emptyList()
+        loading = false
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(GretaColors.bg)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        // Заголовок
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) {
+                Text("←", fontSize = 20.sp, color = GretaColors.accent)
+            }
+            Text(
+                "Покупка токенов",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = GretaColors.text,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Баланс: ${formatThousands(balance)} токенов",
+            fontSize = 13.sp,
+            color = GretaColors.textDim,
+        )
+        Spacer(Modifier.height(20.dp))
+
+        if (loading) {
+            Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = GretaColors.accent, strokeWidth = 2.dp)
+            }
+            return@Column
+        }
+
+        if (packages.isEmpty()) {
+            Text(
+                "Пакеты временно недоступны",
+                color = GretaColors.textDim, fontSize = 13.sp,
+            )
+            return@Column
+        }
+
+        // Пакеты
+        packages.forEach { pkg ->
+            val isSel = selected?.id == pkg.id
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 5.dp)
+                    .background(
+                        if (isSel) GretaColors.accent.copy(alpha = 0.14f)
+                        else GretaColors.surfaceAlt,
+                        RoundedCornerShape(10.dp),
+                    )
+                    .border(
+                        if (isSel) 1.5.dp else 1.dp,
+                        if (isSel) GretaColors.accent else GretaColors.border,
+                        RoundedCornerShape(10.dp),
+                    )
+                    .clickable { selected = pkg }
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text(
+                            pkg.name,
+                            fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                            color = if (isSel) GretaColors.accent else GretaColors.text,
+                        )
+                        Text(
+                            "${pkg.tokens} токенов",
+                            fontSize = 12.sp, color = GretaColors.textDim,
+                        )
+                    }
+                    Text(
+                        "${pkg.priceRub} ₽",
+                        fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        color = GretaColors.text,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        // Кнопка
+        val canBuy = selected != null && !busy
+        Button(
+            onClick = {
+                val pkg = selected ?: return@Button
+                busy = true
+                message = null
+                scope.launch {
+                    val order = api?.createOrder(pkg.id, deviceHash, deviceInfo)
+                    if (order?.ok == true) {
+                        val oid = order.order?.id ?: 0L
+                        val payId = "PAY-" + oid
+                        val rcpt = "REC-" + oid
+                        val conf = api?.confirmOrder(oid, payId, rcpt)
+                        if (conf?.ok == true) {
+                            onBalance(conf.balance)
+                            message = "Оплачено. Начислено ${pkg.tokens} токенов"
+                        } else {
+                            message = "Ошибка подтверждения оплаты"
+                        }
+                    } else {
+                        message = "Ошибка создания заказа"
+                    }
+                    busy = false
+                }
+            },
+            enabled = canBuy,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = GretaColors.accent,
+                disabledContainerColor = GretaColors.surfaceAlt,
+            ),
+        ) {
+            if (busy) {
+                CircularProgressIndicator(
+                    color = GretaColors.bg, strokeWidth = 2.dp,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                Text(
+                    "Оплатить",
+                    fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    color = if (canBuy) GretaColors.bg else GretaColors.textDim,
+                )
+            }
+        }
+
+        message?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                it, fontSize = 12.sp,
+                color = if (it.startsWith("Оплачено")) GretaColors.ok else GretaColors.err,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Text(
+            "Токены — внутренняя единица расчётов приложения. " +
+                "Оплата означает согласие с условиями использования. " +
+                "Возврат не предусмотрен (ст. 26.1 ЗоЗПП).",
+            fontSize = 10.sp, color = GretaColors.textDim, lineHeight = 14.sp,
+        )
+    }
+}
+
+private fun formatThousands(v: Long): String =
+    v.toString().reversed().chunked(3).joinToString(" ").reversed()

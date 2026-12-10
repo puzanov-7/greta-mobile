@@ -173,69 +173,20 @@ fun App(
     }
 
     // ── ДИАЛОГ ПОКУПКИ ТОКЕНОВ ──────────────────────────────
+    // ── ЭКРАН ПОКУПКИ ТОКЕНОВ (10.12.2026) ──────────────────
     if (showBuyDialog) {
-        AlertDialog(
-            onDismissRequest = { showBuyDialog = false },
-            title = {
-                Text("Покупка токенов",
-                    fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        app.lavina.greta.ui.screens.BuyTokensScreen(
+            api = api,
+            deviceHash = deviceHash,
+            deviceInfo = deviceModel,
+            balance = wallet?.balance ?: 0L,
+            onBalance = { newBal ->
+                wallet = wallet?.copy(balance = newBal)
+                scope.launch { api.wallet()?.let { wallet = it; TokenGate.update(it.balance) } }
             },
-            text = {
-                // ── ПРОКРУТКА (10.12.2026) ───────────────────
-                // Заказчик: «информацию нельзя прокрутить,
-                // текст обрезается». Теперь Column скроллится,
-                // высота ограничена 60% экрана.
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        "Оплата токенов",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = GretaColors.text,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Скоро вы сможете оплатить токены прямо в приложении " +
-                            "через Ozon. Пока токены начисляются вручную по запросу.",
-                        fontSize = 12.sp,
-                        color = GretaColors.textDim,
-                        lineHeight = 16.sp,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "Как пополнить сейчас",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = GretaColors.accent,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "1. Напишите на lk-kvant@yandex.ru\n" +
-                            "2. Укажите ID устройства из раздела «Профиль»\n" +
-                            "3. Укажите желаемое количество токенов\n" +
-                            "4. Мы начислим их в течение рабочего дня",
-                        fontSize = 11.sp,
-                        color = GretaColors.text,
-                        lineHeight = 16.sp,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        Legal.TOKENS_TERMS,
-                        fontSize = 10.sp, color = GretaColors.textDim,
-                        lineHeight = 13.sp,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showBuyDialog = false }) {
-                    Text("Понятно", color = GretaColors.accent)
-                }
-            },
+            onBack = { showBuyDialog = false },
         )
+        return
     }
 
     // ── ДИАЛОГ ОБНОВЛЕНИЯ ───────────────────────────────────
@@ -387,6 +338,9 @@ fun App(
                         symbol = current!!,
                         onBack = { current = null },
                         telemetry = telemetry,
+                        tabAccess = tabAccess,
+                        // Экран блокировки → переход в Токены
+                        onOpenTokens = { current = null; tab = AppTab.Tokens },
                     )
                 } else {
                     // Главный уровень: вкладки + BottomNav

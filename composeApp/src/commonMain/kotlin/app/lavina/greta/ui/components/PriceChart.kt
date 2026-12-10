@@ -1412,9 +1412,36 @@ private fun DrawScope.drawPrice(
     // Заказчик (10.12.2026): «не отображать треугольники
     // мультитренда — только пробоя». Сервер отдаёт в breakouts
     // и breakout, и trend. Фильтруем.
-    for (b in breakouts) {
-        if (b.kind.isNotEmpty() && b.kind != "breakout") continue
-        if (b.t < vis.first().t || b.t > vis.last().t) continue
+    // ── ДЕДУПЛИКАЦИЯ + ПРИОРИТЕТ upcoming (10.12.2026) ──────
+    // Сервер отдаёт один пробой в ДВУХ списках (breakouts и
+    // upcoming), каждый по 4 масштаба. На графике получалось
+    // 8 треугольников друг на друге — фиолетовый (macro)
+    // выглядел как «чужая метка».
+    //
+    // Правила:
+    //   1. breakouts — один треугольник на (direction, anchor).
+    //   2. Если upcoming уже рисует этот пробой — breakouts
+    //      пропускаем (upcoming даёт цвет масштаба и цель).
+    // Время «сейчас» — нужно для фильтра будущих пробоев.
+    val nowSec0 = app.lavina.greta.data.currentTimeMillis() / 1000L
+    val _dedupBreakouts = breakouts
+        .filter { b -> b.kind.isEmpty() || b.kind == "breakout" }
+        // macro = ТРЕНД 30 дней, не пробой → не рисуем
+        .filter { b -> b.scale != "macro" }
+        .groupBy { b -> b.direction + "@" + kotlin.math.round(b.anchor * 100.0) }
+        .map { (_, list) -> list.maxByOrNull { it.confidence } ?: list.first() }
+
+    for (b in _dedupBreakouts) {
+        // ── ПОКАЗЫВАТЬ СТАРЫЕ И БУДУЩИЕ ПРОБОИ (10.12.2026) ──
+        // Заказчик: «верни красные треугольники — они
+        // информативны (старые и будущие)».
+        //
+        // БАГ: фильтр `b.t < vis.first().t` отсекал будущие
+        // (их время ещё не в окне). Теперь — как раньше для
+        // upcoming: показываем, если метка в окне ИЛИ в будущем.
+        val _bIsFuture = b.t > nowSec0
+        val _bInWindow = b.t >= vis.first().t && b.t <= vis.last().t
+        if (!_bIsFuture && !_bInWindow) continue
         val x = xOf(b.t)
         val y = yOf(if (b.price > 0.0) b.price else b.anchor)
         val up = b.direction == "up"
@@ -1500,97 +1527,26 @@ private fun DrawScope.drawPrice(
     //     который цена пробьёт, а не текущая цена;
     //   • показываем только те метки, что попали в видимое окно
     //     ИЛИ находятся в будущем (за правым краем).
-    val nowSec0 = app.lavina.greta.data.currentTimeMillis() / 1000L
-    val visibleT0 = vis.first().t
-    val visibleT1 = vis.last().t
-    // ── ТОЛЬКО ПРОБОИ НА ГРАФИКЕ ────────────────────────────
-    // Требование заказчика: значки «тренд» и «отскок» на графике
-    // НЕ показывать — они дублируют карточки под графиком и
-    // засоряют полотно. Карточки (MtfSignalsRow) остаются.
+    // ══════════════════════════════════════════════════════════
+    // ТРЕУГОЛЬНИКИ МУЛЬТИТРЕНДА УБРАНЫ (10.12.2026)
+    // ══════════════════════════════════════════════════════════
+    // Заказчик: «short/mid/long/macro — это МУЛЬТИТРЕНД, на
+    // графике их быть не должно — только пунктирная линия,
+    // которая рисуется при нажатии на карточку тренда».
     //
-    // На графике — только пробои (breakout), как было визуально.
-    // ── ТОЛЬКО ПРОБОИ (10.12.2026) ──────────────────────────
-    // Мультитренд-треугольники (kind=trend) НЕ рисуются по
-    // требованию заказчика — они дублируют карточки под графиком.
-    // Если kind пустой — считаем пробоем (старые ответы сервера).
-    val sortedUp = upcoming
-        .filter { it.targetAt > 0L && it.anchor > 0.0 }
-        .filter { it.kind.isEmpty() || it.kind == "breakout" }
-        .sortedBy { it.targetAt }
+    // Раньше здесь рисовались треугольники из `upcoming`
+    // (4 масштаба одного сигнала: 12ч/48ч/7д/30д). Они дублировали
+    // карточки под графиком и засоряли полотно.
+    //
+    // ЧТО ОСТАЛОСЬ НА ГРАФИКЕ:
+    //   • breakouts   → красные/зелёные треугольники (пробои) ✅
+    //   • history     → исторические точки пробоя ✅
+    //   • trendLine   → ПУНКТИР по клику на карточку тренда ✅
+    //
+    // Данные `upcoming` продолжают приходить с сервера — их
+    // используют карточки MtfSignalsRow и запрос /trend-line.
+    // Просто на график они больше не рисуются.
 
-    var alreadyDrawn = 0
-    // ── ДЕДУПЛИКАЦИЯ ПРОБОЕВ (10.12.2026) ───────────────────
-    // Сервер отдаёт 4 пробоя (short/mid/long/macro) с ОДИНАКОВЫМ
-    // anchor=47,884.43. Это разные горизонты одного пробоя.
-    // На графике — 4 треугольника подряд (визуальный шум).
-    // Группируем по (direction, anchor), берём максимальную
-    // уверенность. Рисуем ОДИН треугольник на пробой.
-    val _dedupUpcoming = sortedUp
-        .groupBy { up -> up.direction + "@" + kotlin.math.round(up.anchor * 100.0) }
-        .map { (_, list) -> list.maxByOrNull { it.probUp } ?: list.first() }
-        .sortedBy { it.targetAt }
-    if (prefs.showBreakouts) for ((i, u) in _dedupUpcoming.withIndex()) {
-        // Метка должна быть либо в окне, либо в будущем.
-        val isFuture = u.targetAt > nowSec0
-        val inWindow = u.targetAt >= visibleT0 && u.targetAt <= visibleT1
-        if (!isFuture && !inWindow) continue
-        val x = xOf(u.targetAt)
-        if (x < padL - 20f || x > size.width + 40f) continue
-
-        val up = u.direction == "up"
-        // ── ЦВЕТ ПО МАСШТАБУ (MTF) ──────────────────────────
-        // Раньше все метки были одного цвета — нельзя было
-        // понять, это пробой 12ч или месячный тренд.
-        // Теперь цвет кодирует масштаб, форма — направление.
-        // ── ЦВЕТА КАК В ДАШБОРДЕ СЕРВЕРА ────────────────────
-        // СЕРВЕР (chart_service.py):
-        //   bk_color = "#34d399" if up else "#f87171"     ← активный
-        //   _hcol    = "#34d399" if up else "#f87171"     ← история
-        //   MTF breakout по масштабу:
-        //     short #60A5FA, mid #34D399, long #FBBF24, macro #A78BFA
-        //
-        // Приложение должно повторять ровно это, чтобы цвета
-        // совпадали на телефоне и в браузере.
-        val lineCol = when (u.scale) {
-            "short" -> androidx.compose.ui.graphics.Color(0xFF60A5FA)
-            "mid" -> androidx.compose.ui.graphics.Color(0xFF34D399)
-            "long" -> androidx.compose.ui.graphics.Color(0xFFFBBF24)
-            "macro" -> androidx.compose.ui.graphics.Color(0xFFA78BFA)
-            else -> if (up) GretaColors.markUp else GretaColors.markDown
-        }
-        // Y — уровень якоря (цена, которую пробьют)
-        val anchorY = yOf(u.anchor)
-
-        // ── ВЕРТИКАЛЬ ПРОБОЯ УБРАНА (10.12.2026) ─────────────
-        // БАГ: вертикальная пунктирная линия через ВЕСЬ график
-        // визуально принималась за «линию тренда», которая
-        // должна появляться только при нажатии карточки.
-        // Оставляем ТОЛЬКО треугольник на уровне якоря.
-
-        // Треугольник — НА УРОВНЕ ЯКОРЯ (цена, которую пробьют),
-        // а не у нижнего края. Так видно, куда именно ждём выход.
-        val yBase = anchorY.coerceIn(padT + 8f, padT + h - 8f)
-        val s2 = 4.5f
-        val tri = Path()
-        if (up) {
-            tri.moveTo(x, yBase - s2)
-            tri.lineTo(x - s2, yBase + s2 * 0.6f)
-            tri.lineTo(x + s2, yBase + s2 * 0.6f)
-        } else {
-            tri.moveTo(x, yBase + s2)
-            tri.lineTo(x - s2, yBase - s2 * 0.6f)
-            tri.lineTo(x + s2, yBase - s2 * 0.6f)
-        }
-        tri.close()
-        drawPath(tri, lineCol.copy(alpha = 0.9f))
-
-        // ── ПОДПИСИ ПРОБОЯ УБРАНЫ (10.12.2026) ───────────────
-        // Заказчик: «убрать ~85% ~6ч и тому подобное — оставить
-        // только метки пробоя, будущие и старые».
-        //
-        // Треугольник остаётся, текст — нет. Чистый график.
-        alreadyDrawn++
-    }
 
     // ── ПРАВАЯ ОСЬ ЦЕНЫ (как в биржах) ──────────────────
     // ярлык текущей цены виден всегда, даже без тапа

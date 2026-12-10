@@ -358,3 +358,71 @@ data class ForecastBandResponse(
     @SerialName("last_price") val lastPrice: Double = 0.0,
     @SerialName("last_ts") val lastTs: String = "",
 )
+
+
+/** Пакет токенов для покупки (10.12.2026). */
+@Serializable
+data class TokenPackage(
+    val id: Long = 0,
+    val name: String = "",
+    val tokens: Long = 0,
+    @SerialName("price_rub") val priceRub: Long = 0,
+    @SerialName("bonus_pct") val bonusPct: Long = 0,
+)
+
+@Serializable
+data class PackagesResponse(
+    val ok: Boolean = false,
+    @SerialName("billing_enabled") val billingEnabled: Boolean = false,
+    val items: List<TokenPackage> = emptyList(),
+)
+
+/** Заказ токенов. */
+@Serializable
+data class TokenOrder(
+    val id: Long = 0,
+    val `package`: String = "",
+    val tokens: Long = 0,
+    @SerialName("amount_rub") val amountRub: Long = 0,
+    val status: String = "",
+    @SerialName("created_at") val createdAt: Long = 0,
+    @SerialName("paid_at") val paidAt: Long = 0,
+    @SerialName("receipt_no") val receiptNo: String = "",
+)
+
+@Serializable
+data class CreateOrderResponse(
+    val ok: Boolean = false,
+    val order: TokenOrder? = null,
+)
+
+@Serializable
+data class ConfirmOrderResponse(
+    val ok: Boolean = false,
+    @SerialName("order_id") val orderId: Long = 0,
+    val status: String = "",
+    val tokens: Long = 0,
+    val balance: Long = 0,
+)
+
+@Serializable
+data class OrdersResponse(
+    val ok: Boolean = false,
+    val items: List<TokenOrder> = emptyList(),
+)
+
+
+@Serializable
+data class OrderRequest(
+    @SerialName("package_id") val packageId: Long,
+    @SerialName("device_hash") val deviceHash: String,
+    @SerialName("device_info") val deviceInfo: String,
+)
+
+@Serializable
+data class ConfirmRequest(
+    @SerialName("order_id") val orderId: Long,
+    @SerialName("payment_id") val paymentId: String,
+    @SerialName("receipt_no") val receiptNo: String,
+    @SerialName("fiscal_data") val fiscalData: String = "",
+)

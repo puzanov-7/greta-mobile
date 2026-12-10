@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lavina.greta.data.*
@@ -52,10 +53,16 @@ fun AssetScreen(
     api: GretaApi,
     symbol: String,
     onBack: () -> Unit,
+    /** Переход в Токены (экран блокировки раздела). */
+    onOpenTokens: () -> Unit = {},
     telemetry: Telemetry? = null,
     tabAccess: TabAccess = TabAccess(),
 ) {
-    var tab by remember { mutableIntStateOf(0) }
+    // ── ВКЛАДКА АКТИВА: СТРОКОВЫЙ КЛЮЧ (10.12.2026) ─────────
+    // Раньше int-индекс в ОТФИЛЬТРОВАННОМ списке — при
+    // отключённых вкладках when(tab) открывал не ту вкладку.
+    // Теперь ключ: market / sentiment / digest / models.
+    var tab by rememberSaveable { mutableStateOf("market") }
     var chart by remember { mutableStateOf<ChartResponse?>(null) }
     var sentiment by remember { mutableStateOf<SentimentResponse?>(null) }
     var digest by remember { mutableStateOf<DigestResponse?>(null) }
@@ -141,14 +148,19 @@ fun AssetScreen(
 
         // 2) Сеть
         // Запрашиваем ТОЛЬКО включённые разделы — экономия токенов.
-        val c = if (tabAccess.market) api.chart(symbol) else null
+        // БЕСПЛАТНОЕ обновление из кэша (без списания).
+        // Платное api.chart() вызывается только при явных
+        // действиях: открытие, смена актива/ТФ, pull-to-refresh.
+        val c = if (tabAccess.market) api.refresh(symbol) else null
         // Сентимент берём ОБЪЕДИНЁННЫМ запросом /mobile/insight:
         // он отдаёт и график, и кошелёк — согласовано с дайджестом.
         // FALLBACK: если объединённый запрос не вернул сентимент
         // (например, сервер ответил ok=false или таймаут),
         // пробуем отдельный эндпоинт — пользователь должен
         // увидеть график, а не пустоту.
-        val ins = if (tabAccess.sentiment) api.insight(symbol) else null
+        // Сентимент в АВТООБНОВЛЕНИИ — бесплатно (из кэша).
+        // Платный api.insight() — только при явном открытии вкладки.
+        val ins = if (tabAccess.sentiment) api.insightCached(symbol) else null
         var s = ins?.sentiment
         if (tabAccess.sentiment && (s == null || s.points.isEmpty())) {
             runCatching { api.sentiment(symbol) }.getOrNull()?.let { fb ->
@@ -267,14 +279,17 @@ fun AssetScreen(
     // Теперь событие уходит при КАЖДОМ переключении вкладки
     // и при первой загрузке открытой вкладки.
     LaunchedEffect(symbol, tab) {
+        // tab — строковый ключ (10.12.2026)
         val kind = when (tab) {
-            1 -> "sentiment_view"
-            2 -> "digest_view"
+            "sentiment" -> "sentiment_view"
+            "digest" -> "digest_view"
+            "models" -> "models_view"
             else -> "chart_load"
         }
         val payload = when (tab) {
-            1 -> "sentiment"
-            2 -> "digest"
+            "sentiment" -> "sentiment"
+            "digest" -> "digest"
+            "models" -> "models"
             else -> "market"
         }
         telemetry?.event(kind, symbol, payload)
@@ -432,14 +447,16 @@ fun AssetScreen(
             // Показываем ТОЛЬКО разрешённые вкладки (Токены → доступ).
             // Отключённая вкладка не рисуется и её данные не
             // запрашиваются — токены не списываются.
+            // Пары (ключ, подпись). Отключённые вкладки физически
+            // отсутствуют — открыть их нельзя.
             val names = buildList {
-                if (tabAccess.market) add("Рынок")
-                if (tabAccess.sentiment) add("Сентимент")
-                if (tabAccess.digest) add("Дайджест")
-                add("Модели")   // всегда доступна: данные бесплатны
+                if (tabAccess.market) add("market" to "Рынок")
+                if (tabAccess.sentiment) add("sentiment" to "Сентимент")
+                if (tabAccess.digest) add("digest" to "Дайджест")
+                add("models" to "Модели")   // всегда доступна (бесплатно)
             }
-            names.forEachIndexed { i, n ->
-                val on = tab == i
+            names.forEach { (key, label) ->
+                val on = tab == key
                 Box(
                     Modifier
                         .weight(1f)
@@ -448,11 +465,11 @@ fun AssetScreen(
                             if (on) GretaColors.accent.copy(alpha = 0.16f) else Color.Transparent,
                             RoundedCornerShape(9.dp),
                         )
-                        .clickable { tab = i },
+                        .clickable { tab = key },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        n,
+                        label,
                         color = if (on) GretaColors.accent else GretaColors.textDim,
                         fontSize = 12.5.sp,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
@@ -461,12 +478,16 @@ fun AssetScreen(
             }
         }
 
-        // Если текущая вкладка отключена — переключаемся на Рынок
+        // Если текущая вкладка отключена — переключаемся
+        // на первую доступную (Рынок → Сентимент → Дайджест → Модели).
         LaunchedEffect(tabAccess) {
-            val maxIdx = listOf(tabAccess.market, tabAccess.sentiment,
-                                 tabAccess.digest, true)
-                .count { it } - 1
-            if (tab > maxIdx) tab = 0
+            val allowed = buildList {
+                if (tabAccess.market) add("market")
+                if (tabAccess.sentiment) add("sentiment")
+                if (tabAccess.digest) add("digest")
+                add("models")
+            }
+            if (tab !in allowed) tab = allowed.first()
         }
 
         // ── содержимое ──
@@ -478,7 +499,12 @@ fun AssetScreen(
                     scope.launch { loadAll() }
                 }
                 else -> when (tab) {
-                    0 -> MarketTab(
+                    // ── БЛОКИРОВКА ОТКЛЮЧЁННЫХ РАЗДЕЛОВ ─────────
+                    // Если вкладка отключена в Токены → Доступ,
+                    // показываем экран блокировки, НЕ MarketTab.
+                    "market" -> if (!tabAccess.market)
+                        LockedTab("Рынок") { onOpenTokens() }
+                    else MarketTab(
                         c = chart,
                         isStale = offlineAt != null,
                         live = livePrice,
@@ -499,12 +525,17 @@ fun AssetScreen(
                         api = api,
                         symbol = symbol,
                     )
-                    1 -> SentimentTab(sentiment, localNews = localNews)
-                    2 -> DigestTab(digest)
-                    3 -> app.lavina.greta.ui.screens.SingularityScreen(
+                    "sentiment" -> if (!tabAccess.sentiment)
+                        LockedTab("Сентимент") { onOpenTokens() }
+                    else SentimentTab(sentiment, localNews = localNews)
+                    "digest" -> if (!tabAccess.digest)
+                        LockedTab("Дайджест") { onOpenTokens() }
+                    else DigestTab(digest)
+                    "models" -> app.lavina.greta.ui.screens.SingularityScreen(
                         api = api!!,
                         symbol = symbol,
                     )
+                    else -> CenteredHint("Раздел недоступен")
                 }
             }
         }
@@ -933,6 +964,53 @@ private fun CenteredLoader(text: String) {
             )
             Spacer(Modifier.height(10.dp))
             Text(text, color = GretaColors.textDim, fontSize = 11.5.sp)
+        }
+    }
+}
+
+/**
+ * ЭКРАН БЛОКИРОВКИ РАЗДЕЛА (10.12.2026).
+ *
+ * Показывается, если пользователь отключил вкладку в
+ * Токены → Доступ к вкладкам. Данные НЕ запрашиваются,
+ * токены НЕ списываются.
+ */
+@Composable
+private fun LockedTab(
+    title: String,
+    onGoTokens: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        ) {
+            Text("🔒", fontSize = 34.sp)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "«$title» отключён",
+                color = GretaColors.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Данные не загружаются, токены не списываются.\n" +
+                    "Включите раздел в настройках доступа.",
+                color = GretaColors.textDim,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                lineHeight = 17.sp,
+            )
+            Spacer(Modifier.height(16.dp))
+            TextButton(onClick = onGoTokens) {
+                Text(
+                    "Проверить баланс токенов",
+                    color = GretaColors.accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
     }
 }

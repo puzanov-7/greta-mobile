@@ -95,6 +95,76 @@ class GretaApi(
     }.onFailure { log("chart FAIL: ${it::class.simpleName}: ${it.message}") }
         .getOrNull()
 
+    /**
+     * БЕСПЛАТНОЕ АВТООБНОВЛЕНИЕ (10.12.2026).
+     *
+     * Отдаёт ТОЛЬКО из серверного кэша, БЕЗ списания токенов.
+     * Используется для фонового опроса графика раз в 30-60 сек:
+     * пользователь видит свежие данные, но не платит за обновление.
+     *
+     * Списание остаётся только за явные действия (открытие,
+     * смена актива/ТФ, ручное обновление).
+     *
+     * Возвращает null при промахе кэша — клиент сохраняет
+     * последние данные, ничего не теряет.
+     */
+    /**
+     * Сентимент БЕЗ списания (10.12.2026).
+     * Используется в фоновом автообновлении.
+     */
+    suspend fun insightCached(symbol: String): InsightResponse? = runCatching {
+        val r = httpClient.get("$baseUrl/api/mobile/insight-cached/$symbol") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+        }.body<InsightResponse>()
+        if (!r.ok) null else r
+    }.getOrNull()
+
+    suspend fun refresh(symbol: String): ChartResponse? = runCatching {
+        val r = httpClient.get("$baseUrl/api/mobile/refresh/$symbol") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+        }.body<ChartResponse>()
+        if (!r.ok || r.candles.isEmpty()) null else r
+    }.getOrNull()
+
+    /** Пакеты токенов (10.12.2026). */
+    suspend fun packages(): PackagesResponse? = runCatching {
+        httpClient.get("$baseUrl/api/mobile/packages").body<PackagesResponse>()
+    }.getOrNull()
+
+    /** Создать заказ (pending). */
+    suspend fun createOrder(
+        packageId: Long,
+        deviceHash: String,
+        deviceInfo: String,
+    ): CreateOrderResponse? = runCatching {
+        httpClient.post("$baseUrl/api/mobile/order/create") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(OrderRequest(packageId, deviceHash, deviceInfo))
+        }.body<CreateOrderResponse>()
+    }.getOrNull()
+
+    /** Подтвердить оплату + начислить токены. */
+    suspend fun confirmOrder(
+        orderId: Long,
+        paymentId: String,
+        receiptNo: String,
+        fiscalData: String = "",
+    ): ConfirmOrderResponse? = runCatching {
+        httpClient.post("$baseUrl/api/mobile/order/confirm") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(ConfirmRequest(orderId, paymentId, receiptNo, fiscalData))
+        }.body<ConfirmOrderResponse>()
+    }.getOrNull()
+
+    /** Мои заказы. */
+    suspend fun myOrders(): OrdersResponse? = runCatching {
+        httpClient.get("$baseUrl/api/mobile/orders") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+        }.body<OrdersResponse>()
+    }.getOrNull()
+
     /** Сентимент: точки графика + новости. */
     suspend fun sentiment(symbol: String): SentimentResponse? = runCatching {
         if (!guard()) return null   // нет токенов — запрос блокирован
