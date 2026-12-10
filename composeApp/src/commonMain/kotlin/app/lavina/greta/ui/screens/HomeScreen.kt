@@ -100,8 +100,21 @@ fun HomeScreen(
 
 @Composable
 private fun AssetCard(a: AssetOverview, onClick: () -> Unit) {
+    // ── ЧЕСТНАЯ ОЦЕНКА ТОЧНОСТИ (10.12.2026) ────────────────
+    // 50% = монетка. Ниже — модель ХУЖЕ случайного выбора.
+    // Издержки 0.094% требуют точности ≥55% для прибыли.
     val accPct = a.avgAccuracy * 100.0
-    val accColor = when {
+    val accVerdict = when {
+        accPct >= 55.0 -> "лучше монетки"
+        accPct >= 50.0 -> "на уровне монетки"
+        else -> "хуже монетки"
+    }
+    val accTrust = when {
+        accPct >= 55.0 -> "есть эдж"
+        accPct >= 50.0 -> "случайность"
+        else -> "не торговать"
+    }
+val accColor = when {
         accPct >= 55 -> GretaColors.ok
         accPct >= 50 -> GretaColors.warn
         else -> GretaColors.err
@@ -145,8 +158,10 @@ private fun AssetCard(a: AssetOverview, onClick: () -> Unit) {
                     color = accColor,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold)
-                Text("точность",
-                    color = GretaColors.textDim, fontSize = 9.5.sp)
+                Text(accVerdict,
+                    color = accColor.copy(alpha = 0.8f), fontSize = 8.5.sp)
+                Text(accTrust,
+                    color = GretaColors.textDim, fontSize = 7.5.sp)
             }
             Spacer(Modifier.width(4.dp))
             Text("›", color = GretaColors.textDim, fontSize = 18.sp)

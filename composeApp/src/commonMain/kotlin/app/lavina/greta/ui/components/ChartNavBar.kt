@@ -25,13 +25,12 @@ import app.lavina.greta.ui.theme.GretaColors
  *   • на телефоне свайп по свечам часто «съедался» системой;
  *   • кнопки предсказуемы и работают с первого раза.
  *
- * Кнопки УПРАВЛЯЮТ ТОЛЬКО СЕТКОЙ (10.12.2026) —
- * НЕ линиями и НЕ метками прогноза:
- *   ◀  ▶    прокрутка по времени
- *   ⇕−  ⇕+  вертикальная сетка (сжать/расширить)
- *   −  +    зум свечей
- *   ⌂       сброс
- *   ↔−  ↔+  горизонтальная сетка (сузить/расширить будущее)
+ * СИСТЕМА ЗНАЧКОВ (10.12.2026):
+ *   СТРЕЛКИ = СДВИГ:      ◀ ▶ ▲ ▼
+ *   КРУЖКИ   = МАСШТАБ:   ⊖ ⊕ (время), ⇕⊖ ⇕⊕ (цена), ↔⊖ ↔⊕ (будущее)
+ *   ДОМ      = СБРОС:     ⌂
+ *
+ *   ▲▼ — сдвиг сетки по вертикали (данные двигаются вместе)
  */
 /** Команда навигации графика (кнопочное управление). */
 enum class NavCommand {
@@ -83,6 +82,8 @@ fun ChartNavBar(
     futureExt: Float = 1.0f,
     /** Текущий вертикальный масштаб. */
     yScale: Float = 1.0f,
+    /** Компактный режим (landscape) — кнопки ниже. */
+    compact: Boolean = false,
 ) {
     Column(
         modifier
@@ -95,28 +96,21 @@ fun ChartNavBar(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NavBtn("◀", "раньше", onPanLeft, Modifier.weight(1f))
-            NavBtn("▶", "позже", onPanRight, Modifier.weight(1f))
+            // ── СДВИГ (стрелки) ─────────────────────────────
+            NavBtn("◀", "сдвиг влево (прошлое)", onPanLeft, Modifier.weight(1f), compact = compact)
+            NavBtn("▶", "сдвиг вправо (будущее)", onPanRight, Modifier.weight(1f), compact = compact)
+            NavBtn("▲", "сдвиг вверх", onPanUp, Modifier.weight(1f), compact = compact)
+            NavBtn("▼", "сдвиг вниз", onPanDown, Modifier.weight(1f), compact = compact)
             Spacer(Modifier.width(3.dp))
-            // ── ВЕРТИКАЛЬНЫЙ СДВИГ СЕТКИ (10.12.2026) ──────
-            // ИНВЕРТИРОВАНО: «вверх» теперь визуально поднимает
-            // сетку (цена смещается вниз), а раньше было наоборот.
-            // Символы ⇕− / ⇕+ — как у кнопок растяжения: понятно,
-            // что управляем МАСШТАБОМ СЕТКИ, а не ценой.
-            NavBtn("⇕−", "сетка вверх (сжать)", onPanUp, Modifier.weight(1f))
-            NavBtn("⇕+", "сетка вниз (расширить)", onPanDown, Modifier.weight(1f))
+            // ── МАСШТАБ ВРЕМЕНИ (кружки ⊖⊕) ─────────────────
+            NavBtn("⊖", "меньше свечей (зум −)", onZoomOut, Modifier.weight(1f), big = true, compact = compact)
+            NavBtn("⊕", "больше свечей (зум +)", onZoomIn, Modifier.weight(1f), big = true, compact = compact)
             Spacer(Modifier.width(3.dp))
-            NavBtn("−", "отдалить", onZoomOut, Modifier.weight(1f))
-            NavBtn("+", "приблизить", onZoomIn, Modifier.weight(1f))
-            Spacer(Modifier.width(3.dp))
-            // ── ЕДИНАЯ КНОПКА СБРОСА (10.12.2026) ───────────
-            // Было ДВЕ кнопки ⌂ (в ряду 1 и ряду 2) с разными
-            // действиями — путаница. Теперь одна: полный сброс
-            // масштаба + сдвига + сетки + будущего.
+            // ── СБРОС ────────────────────────────────────────
             NavBtn("⌂", "полный сброс", {
                 onReset()
                 onResetGrid()
-            }, Modifier.weight(1f))
+            }, Modifier.weight(1f), compact = compact)
         }
 
         Spacer(Modifier.height(4.dp))
@@ -134,18 +128,16 @@ fun ChartNavBar(
                 fontSize = 9.sp,
                 letterSpacing = 0.6.sp,
             )
-            // ── ГОРИЗОНТАЛЬНОЕ РАСТЯЖЕНИЕ (10.12.2026) ─────
-            // Заказчик: «добавь символы на кнопки горизонтального
-            // растяжения, как на кнопках вертикального».
-            // Теперь ↔− / ↔+ — симметрично с ⇕− / ⇕+.
-            NavBtn("↔−", "сузить сетку по горизонтали", onShrinkFuture, Modifier.weight(1f))
-            NavBtn("↔+", "расширить сетку по горизонтали",
-                   onExtendFuture, Modifier.weight(1f))
+            // ── МАСШТАБ ЦЕНЫ (⇕⊖ ⇕⊕) ────────────────────────
+            // Отдельный значок ⇕ с кружком — не путается
+            // с ▲▼ (сдвиг) и ⊖⊕ (время).
+            NavBtn("⇕⊖", "цена: видно меньше", onScaleYIn, Modifier.weight(1f), big = true, compact = compact)
+            NavBtn("⇕⊕", "цена: видно больше", onScaleYOut, Modifier.weight(1f), big = true, compact = compact)
             Spacer(Modifier.width(3.dp))
-            // Вертикаль: шире
-            NavBtn("⇕−", "вертикаль шире", onScaleYOut, Modifier.weight(1f))
-            // Вертикаль: уже
-            NavBtn("⇕+", "вертикаль уже", onScaleYIn, Modifier.weight(1f))
+            // ── ПОЛЕ БУДУЩЕГО (↔⊖ ↔⊕) ───────────────────────
+            NavBtn("↔⊖", "сузить поле будущего", onShrinkFuture, Modifier.weight(1f), big = true, compact = compact)
+            NavBtn("↔⊕", "расширить поле будущего",
+                   onExtendFuture, Modifier.weight(1f), big = true, compact = compact)
             Spacer(Modifier.width(3.dp))
             // Кнопка сброса УБРАНА из ряда 2 (10.12.2026) —
             // теперь одна кнопка ⌂ в ряду 1 делает полный сброс.
@@ -167,20 +159,44 @@ private fun NavBtn(
     hint: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    big: Boolean = false,
+    compact: Boolean = false,
 ) {
+    // ── КРУПНЫЕ КНОПКИ ЗУМА (10.12.2026) ────────────────────
+    // Заказчик: «⊖ ⊕ больше по размеру на всю кнопку —
+    // сразу понятно как приблизить/отдалить».
+    // big=true → символ крупный (~80% высоты кнопки).
     Box(
         modifier
-            .height(36.dp)
-            .background(GretaColors.surfaceAlt, RoundedCornerShape(7.dp))
-            .border(1.dp, GretaColors.border, RoundedCornerShape(7.dp))
+            .height(
+                when {
+                    compact -> if (big) 30.dp else 26.dp
+                    big -> 40.dp
+                    else -> 36.dp
+                }
+            )
+            .background(
+                if (big) GretaColors.accent.copy(alpha = 0.10f) else GretaColors.surfaceAlt,
+                RoundedCornerShape(7.dp),
+            )
+            .border(
+                if (big) 1.5.dp else 1.dp,
+                if (big) GretaColors.accent.copy(alpha = 0.55f) else GretaColors.border,
+                RoundedCornerShape(7.dp),
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             glyph,
             color = GretaColors.accent,
-            fontSize = 15.sp,
+            fontSize = when {
+                big && glyph.length <= 2 -> 26.sp   // ⊖ ⊕ — на всю кнопку
+                big -> 20.sp                          // ⇕⊖ ↔⊕ — две части
+                else -> 15.sp
+            },
             fontWeight = FontWeight.Bold,
+            lineHeight = if (big) 26.sp else 15.sp,
         )
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -295,11 +296,27 @@ fun AssetScreen(
             delay(5_000)
             ticks++
             // живая цена — каждый тик
-            sync.fetchLivePrice(symbol)?.let { livePrice = it }
+            val _lp = sync.fetchLivePrice(symbol)
+            if (_lp != null) {
+                livePrice = _lp
+                app.lavina.greta.data.GretaLog.info(
+                    "live: $symbol цена=${_lp.price} tf=$timeframe tick=$ticks"
+                )
+            } else {
+                app.lavina.greta.data.GretaLog.info(
+                    "live: $symbol цена=null tf=$timeframe tick=$ticks"
+                )
+            }
             // свечи перечитываем каждые 6 тиков (30 секунд)
             if (ticks % 6 == 0) {
                 val fresh = sync.fetchBinanceCandles(symbol, timeframe, 500)
-                if (fresh.isNotEmpty()) marketCandles = fresh
+                if (fresh.isNotEmpty()) {
+                    marketCandles = fresh
+                    app.lavina.greta.data.GretaLog.info(
+                        "candles: $symbol tf=$timeframe n=${fresh.size} " +
+                        "last=%.2f t=%d".format(fresh.last().c, fresh.last().t)
+                    )
+                }
             }
         }
     }
@@ -368,7 +385,17 @@ fun AssetScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(GretaColors.bg)) {
+    // ── ОРИЕНТАЦИЯ (10.12.2026) ──────────────────────────────
+    // Определяем через размер контейнера (commonMain-совместимо).
+    var isLandscape by remember { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(GretaColors.bg)
+            .onSizeChanged { size ->
+                isLandscape = size.width > size.height
+            }
+    ) {
         // ── шапка ──
         Row(
             Modifier
@@ -409,13 +436,14 @@ fun AssetScreen(
                 if (tabAccess.market) add("Рынок")
                 if (tabAccess.sentiment) add("Сентимент")
                 if (tabAccess.digest) add("Дайджест")
+                add("Модели")   // всегда доступна: данные бесплатны
             }
             names.forEachIndexed { i, n ->
                 val on = tab == i
                 Box(
                     Modifier
                         .weight(1f)
-                        .height(34.dp)
+                        .height(if (isLandscape) 26.dp else 34.dp)
                         .background(
                             if (on) GretaColors.accent.copy(alpha = 0.16f) else Color.Transparent,
                             RoundedCornerShape(9.dp),
@@ -435,7 +463,8 @@ fun AssetScreen(
 
         // Если текущая вкладка отключена — переключаемся на Рынок
         LaunchedEffect(tabAccess) {
-            val maxIdx = listOf(tabAccess.market, tabAccess.sentiment, tabAccess.digest)
+            val maxIdx = listOf(tabAccess.market, tabAccess.sentiment,
+                                 tabAccess.digest, true)
                 .count { it } - 1
             if (tab > maxIdx) tab = 0
         }
@@ -472,6 +501,10 @@ fun AssetScreen(
                     )
                     1 -> SentimentTab(sentiment, localNews = localNews)
                     2 -> DigestTab(digest)
+                    3 -> app.lavina.greta.ui.screens.SingularityScreen(
+                        api = api!!,
+                        symbol = symbol,
+                    )
                 }
             }
         }
@@ -523,7 +556,7 @@ private fun MarketTab(
     // что на сайте → границы совпадают, полигон замкнут.
     var serverBand by remember { mutableStateOf<app.lavina.greta.data.ForecastBandResponse?>(null) }
     LaunchedEffect(symbol, timeframe) {
-        serverBand = api?.forecastBand(symbol, timeframe)
+        serverBand = api?.forecastBand(symbol, "1h")  // всегда 1h — единая база прогноза
     }
 
     // Команда навигации приходит СВЕРХУ (из AssetScreen),
@@ -564,7 +597,24 @@ private fun MarketTab(
     }
     val chgColor = if (chg >= 0) GretaColors.ok else GretaColors.err
 
-    Column(Modifier.fillMaxSize()) {
+    // ── ОРИЕНТАЦИЯ ЭКРАНА (10.12.2026) ──────────────────────
+    // В горизонтали высота маленькая — все панели не влезают,
+    // график обрезается. Заказчик: «график главное, навигация
+    // второстепенна и внизу».
+    //
+    // Landscape: карточки скрыты, график получает всё место.
+    // Определяем через размер контейнера (commonMain-совместимо).
+    var isLandscape by remember { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { size ->
+                isLandscape = size.width > size.height
+            }
+            .onSizeChanged { size ->
+                isLandscape = size.width > size.height
+            }
+    ) {
         // ── ШАПКА: живая цена + изменение 24ч + min/max ────
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -572,7 +622,7 @@ private fun MarketTab(
         ) {
             Text(fmt(displayPrice),
                 color = GretaColors.text,
-                fontSize = 24.sp,
+                fontSize = if (isLandscape) 18.sp else 24.sp,
                 fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(10.dp))
             Text(
@@ -607,7 +657,7 @@ private fun MarketTab(
                 Box(
                     Modifier
                         .weight(1f)
-                        .height(26.dp)
+                        .height(if (isLandscape) 22.dp else 26.dp)
                         .background(
                             if (on) GretaColors.accent.copy(alpha = 0.18f) else Color.Transparent,
                             RoundedCornerShape(6.dp),
@@ -667,19 +717,21 @@ private fun MarketTab(
             onZoomOut = { sendNav(app.lavina.greta.ui.components.NavCommand.ZoomOut) },
             onReset = { onResetView() },
             // ── РАСШИРЕНИЕ СЕТКИ (09.12.2026) ───────────────
-            onExtendFuture = { futureExt = (futureExt * 1.6f).coerceAtMost(50f) },
-            onShrinkFuture = { futureExt = (futureExt / 1.6f).coerceAtLeast(0.2f) },
-            onScaleYOut = { yScale = (yScale * 1.3f).coerceAtMost(10f) },
-            onScaleYIn = { yScale = (yScale / 1.3f).coerceAtLeast(0.2f) },
+            onExtendFuture = { futureExt = (futureExt * 1.6f).coerceAtMost(200f) },
+            onShrinkFuture = { futureExt = (futureExt / 1.6f).coerceAtLeast(0.1f) },
+            onScaleYOut = { yScale = (yScale * 1.3f).coerceAtMost(30f) },
+            onScaleYIn = { yScale = (yScale / 1.3f).coerceAtLeast(0.1f) },
             onResetGrid = { futureExt = 1.0f; yScale = 1.0f },
             futureExt = futureExt,
             yScale = yScale,
+            compact = isLandscape,
         )
 
         // ── МУЛЬТИТАЙМФРЕЙМОВЫЕ СИГНАЛЫ ─────────────────────
         // Показываем короткий/средний/недельный/месячный
         // прогнозы отдельными бейджами с типом сигнала.
-        app.lavina.greta.ui.components.MtfSignalsRow(
+        // В LANDSCAPE карточки скрыты — место отдано графику
+        if (!isLandscape) app.lavina.greta.ui.components.MtfSignalsRow(
             signals = c?.upcoming ?: emptyList(),
             selectedScale = selectedScale,
             onSelect = { sc ->

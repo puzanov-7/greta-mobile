@@ -142,6 +142,11 @@ fun PriceChart(
     var offset by rememberSaveable { mutableIntStateOf(-14) }
     // Вертикальный сдвиг СЕТКИ (палец вверх/вниз) — в пикселях.
     var yShift by rememberSaveable { mutableFloatStateOf(0f) }
+    // ── ГОРИЗОНТАЛЬНЫЙ СДВИГ (10.12.2026) ───────────────────
+    // Точная копия модели yShift: сдвиг в пикселях,
+    // переводится в единицы времени при расчёте tMin/tMax.
+    // Данные НЕ пересчитываются — окно просто едет.
+    var xShift by rememberSaveable { mutableFloatStateOf(0f) }
     var selected by remember { mutableStateOf<Candle?>(null) }
     // ── ПЕРЕКРЕСТИЕ (crosshair) — как TradingView/Lightweight ──
     // crossX/crossY в координатах внутри Canvas; null = скрыто.
@@ -184,6 +189,7 @@ fun PriceChart(
         windowSize = target
         offset = -(target * 0.10f).roundToInt().coerceAtLeast(2)
         yShift = 0f
+        xShift = 0f
         autoScaled = true
     }
 
@@ -191,6 +197,7 @@ fun PriceChart(
         windowSize = defaultWindow
         offset = -(defaultWindow * 0.20f).roundToInt().coerceAtLeast(3)
         yShift = 0f
+        xShift = 0f
     }
 
     // Прогноз строим по ЗАКРЫТЫМ свечам (если они переданы):
@@ -198,8 +205,72 @@ fun PriceChart(
     val fcBase = if (closedCandles.isNotEmpty()) closedCandles
                  else all.dropLast(1).ifEmpty { all }
     // ОСНОВНАЯ линия прогноза (micro_motion h=4 или фолбэк)
-    val fc = remember(predictions, fcBase) {
-        expandForecast(predictions, fcBase, symbol)
+    // ── ЛИНИЯ ПРОГНОЗА ИЗ СЕРВЕРА (10.12.2026) ──────────────
+    // БАГ: коридор рисовался из serverBand (/forecast-band),
+    // а ЛИНИЯ — локально через expandForecast(predictions).
+    // Два источника → линия не совпадала с коридором.
+    //
+    // ТЕПЕРЬ: если serverBand есть — линия строится ИЗ ЕГО
+    // median (тот же источник, что коридор сервера).
+    // Локальный расчёт — только fallback.
+    val fc = remember(predictions, fcBase, serverBand) {
+        val _sb = serverBand
+        if (_sb != null && _sb.ok && _sb.median.size >= 2 && _sb.x.size == _sb.median.size) {
+            val _pts = mutableListOf<FcPoint>()
+            for (i in _sb.x.indices) {
+                val _t = parseIsoToSec(_sb.x[i])
+                if (_t <= 0L) continue
+                _pts.add(FcPoint(
+                    t = _t,
+                    med = _sb.median[i],
+                    lo = _sb.lower.getOrNull(i) ?: _sb.median[i],
+                    hi = _sb.upper.getOrNull(i) ?: _sb.median[i],
+                ))
+            }
+            if (_pts.size >= 2) {
+                // ── ТОЧКА СТАРТА = ANCHOR (10.12.2026) ────────
+                // БАГ: serverBand отдаёт точки от anchor+1ч.
+                // Между последней свечой (anchor_ts) и первой
+                // точкой прогноза — ЧАС без линии → разрыв.
+                //
+                // ТЕПЕРЬ: добавляем FcPoint(anchor_ts, anchor)
+                // в начало. Линия начинается ровно там, где
+                // кончается линия цены.
+                val _anchorT = parseIsoToSec(_sb.lastTs)
+                // ── ANCHOR = ТЕКУЩАЯ ЦЕНА ГРАФИКА (10.12.2026) ──
+                // БАГ: serverBand.lastPrice = close ЗАКРЫТОЙ свечи
+                // (13:00). Но линия цены на графике идёт до ТЕКУЩЕЙ
+                // незакрытой свечи (14:00) — другая цена.
+                // Между ними разрыв до 200+ пунктов.
+                //
+                // ТЕПЕРЬ: anchor = closedCandles.last().c (последняя
+                // свеча на графике). Форма прогноза (наклон) берётся
+                // из serverBand — она не меняется.
+                // ── ANCHOR = ПОСЛЕДНЯЯ СВЕЧА ГРАФИКА ──────────
+                // all = ВСЕ свечи (включая текущую незакрытую).
+                // Линия цены рисуется именно по all → заканчивается
+                // на цене текущей свечи. Прогноз должен начинаться
+                // ТАМ ЖЕ, иначе разрыв до 200+ пунктов.
+                val _lastCandle = all.lastOrNull()
+                val _lastChartT = _lastCandle?.t ?: _anchorT
+                val _lastChartC = _lastCandle?.c ?: _sb.lastPrice
+                val _anchorP = if (_lastChartC > 0.0) _lastChartC else _sb.lastPrice
+                // Время старта — последняя свеча графика
+                // (а не anchor_ts от сервера — они могут отличаться)
+                val _startT = if (_lastChartT > 0L) _lastChartT else _anchorT
+                val _withStart = if (_anchorT > 0L && _anchorP > 0.0 &&
+                    _startT < _pts.first().t) {
+                    listOf(FcPoint(_startT, _anchorP, _anchorP, _anchorP)) + _pts
+                } else _pts
+                app.lavina.greta.data.GretaLog.info(
+                    "fc: из serverBand (${_withStart.size} точек, anchor=${_anchorP}, " +
+                    "start_t=${_withStart.first().t}, last=${_withStart.last().t})"
+                )
+                _withStart
+            } else expandForecast(predictions, fcBase, symbol)
+        } else {
+            expandForecast(predictions, fcBase, symbol)
+        }
     }
 
     // ── ПРИБЫЛЬНОСТЬ ЛИНИИ (09.12.2026) ──────────────────────
@@ -261,8 +332,18 @@ fun PriceChart(
     //
     // Требование: «смещение в будущее бесконечно». Умножаем
     // 20% на futureExtension (0.2..50) → до 1000 свечей.
-    val maxRightPad = (safeWindow * 0.20f * futureExtension.coerceAtLeast(0.2f))
-        .roundToInt().coerceAtLeast(1)
+    // ── ПРАВОЕ ПОЛЕ = 4 ШАГА МИНИМУМ (10.12.2026) ───────────
+    // БАГ: maxRightPad = 20% окна (25 свечей), а stepCandles =
+    // 25% окна (31 свеча). Шаг БОЛЬШЕ предела → кнопка «вправо»
+    // упиралась после первого нажатия.
+    //
+    // ТЕПЕРЬ: правое поле = минимум 4 шага прокрутки,
+    // масштабируется futureExtension (0.2..50).
+    //   при окне 125: 4 × 31 = 124 свечи базово,
+    //   с futureExt=5 → 620 свечей вправо.
+    val _stepCandles = (safeWindow * 0.25f).roundToInt().coerceAtLeast(1)
+    val maxRightPad = (_stepCandles * 4 * futureExtension.coerceAtLeast(0.1f))
+        .roundToInt().coerceAtLeast(_stepCandles)
     val maxOffset = (total - safeWindow).coerceAtLeast(0)
     // Восстановленный offset тоже зажимаем
     val safeOffset = offset.coerceIn(-maxRightPad, maxOffset)
@@ -289,36 +370,53 @@ fun PriceChart(
         val stepCandles = (w * 0.25f).roundToInt().coerceAtLeast(1)
         when (navCommand) {
             NavCommand.PanLeft -> {
-                // в прошлое: offset растёт
-                offset = (offset + stepCandles)
-                    .coerceIn(-maxRightPad, maxOffset)
+                // ◀ (10.12.2026): стрелка ВЛЕВО → окно едет ВПРАВО.
+                xShift = (xShift - 0.25f).coerceIn(-50f, 50f)
             }
             NavCommand.PanRight -> {
-                // в будущее: offset уменьшается
-                offset = (offset - stepCandles)
-                    .coerceIn(-maxRightPad, maxOffset)
+                // ▶: стрелка ВПРАВО → окно едет ВЛЕВО.
+                xShift = (xShift + 0.25f).coerceIn(-50f, 50f)
             }
             NavCommand.PanUp -> {
-                yShift = (yShift + 40f)
-                    .coerceIn(-800f, 800f)
+                // ▲ (10.12.2026): стрелка ВВЕРХ → окно едет ВНИЗ.
+                yShift = (yShift + 40f).coerceIn(-4000f, 4000f)
             }
             NavCommand.PanDown -> {
-                yShift = (yShift - 40f)
-                    .coerceIn(-800f, 800f)
+                // ▼: стрелка ВНИЗ → окно едет ВВЕРХ.
+                yShift = (yShift - 40f).coerceIn(-4000f, 4000f)
             }
             NavCommand.ZoomIn -> {
+                // ── ЗУМ С ФОКУСОМ НА ПРОГНОЗЕ (10.12.2026) ──────
+                // Точка старта прогноза = последняя свеча.
+                // При зуме она должна оставаться в кадре
+                // (а не уезжать вправо за экран).
                 val nw = (w * 0.75f).roundToInt()
                     .coerceIn(minWindow, maxWindow)
-                val mo = (total - nw).coerceAtLeast(0)
-                windowSize = nw.coerceIn(minWindow, maxWindow)
-                offset = offset.coerceIn(-maxRightPad, mo)
+                windowSize = nw
+                // Фокус: точка старта прогноза = последняя свеча.
+                // Оставляем справа место под прогноз (22% окна).
+                // offset = 0 → окно прижато к последней свече.
+                // xShift = -0.06 → чуть больше будущего справа.
+                // ── ФОКУС НА ТОЧКЕ СТАРТА ПРОГНОЗА ──────────
+                // Точка старта (последняя свеча) на 60% ширины,
+                // справа 40% под 6-часовой прогноз.
+                //
+                // xShift = -0.15:
+                //   tMin = first + 0.15×tSpan → окно ПРАВЕЕ
+                //   last на (1-0.15)/(1+0.22+0.15) ≈ 0.62 → 62%
+                //   справа 38% — прогноз читаем ✅
+                offset = 0
+                xShift = -0.15f
+                yShift = 0f
             }
             NavCommand.ZoomOut -> {
                 val nw = (w * 1.33f).roundToInt()
                     .coerceIn(minWindow, maxWindow)
-                val mo = (total - nw).coerceAtLeast(0)
-                windowSize = nw.coerceIn(minWindow, maxWindow)
-                offset = offset.coerceIn(-maxRightPad, mo)
+                windowSize = nw
+                // Тот же фокус — прогноз всегда виден справа
+                offset = 0
+                xShift = -0.15f
+                yShift = 0f
             }
             else -> {}
         }
@@ -330,6 +428,7 @@ fun PriceChart(
             windowSize = defaultWindow.coerceIn(minWindow, maxWindow)
             offset = -(defaultWindow * 0.20f).roundToInt().coerceAtLeast(3)
             yShift = 0f
+            xShift = 0f
         }
     }
 
@@ -377,6 +476,7 @@ fun PriceChart(
                     crossX = crossX,
                     crossY = crossY,
                     yShift = yShift,
+                    xShift = xShift,
                     prefs = prefs,
                     trendLine = trendLine,
                     serverBand = serverBand,
@@ -735,13 +835,42 @@ private fun visibleSlice(
     if (all.isEmpty()) return emptyList()
     val n = all.size
     val w = windowSize.coerceIn(1, n)
-    // end — индекс «за последней видимой свечой», может быть > n
-    val end = (n - offset).coerceAtLeast(1)
-    val start = (end - w).coerceAtLeast(0)
-    val endClamped = end.coerceAtMost(n)
-    val startClamped = start.coerceAtMost(endClamped)
-    return if (startClamped >= endClamped) emptyList()
-           else all.subList(startClamped, endClamped)
+
+    // ── ЕДИНАЯ ЛОГИКА СДВИГА (10.12.2026) ──────────────────
+    // БАГ: при offset < 0 (сдвиг вправо) окно СХЛОПЫВАЛОСЬ:
+    //   end = n - offset = 531, endClamped = 500,
+    //   start = 531 - 125 = 406 → subList(406, 500) = 94 свечи.
+    //   При offset=-124 → 1 свеча. Выглядело как «зум», а не сдвиг.
+    //
+    // ПРАВИЛО:
+    //   offset >= 0  → прокрутка в ПРОШЛОЕ: окно сдвигается влево,
+    //                  end уменьшается: end = n - offset.
+    //   offset <  0  → прокрутка в БУДУЩЕЕ: видим ТЕ ЖЕ w свечей,
+    //                  но прижатых влево; справа пустое поле
+    //                  (его даёт rightPad в расчёте tMax).
+    //
+    // Окно ВСЕГДА содержит w свечей (кроме краёв массива).
+    return if (offset < 0) {
+        // ── СДВИГ В БУДУЩЕЕ (правильная формула) ─────────────
+        // end = n - |offset| — последняя видимая свеча сдвигается
+        // влево; start = end - w. Окно остаётся w свечей,
+        // справа от end до n — пустое поле будущего.
+        val shift = (-offset).coerceAtMost(n)
+        val end = (n - shift).coerceAtLeast(1)
+        val start = (end - w).coerceAtLeast(0)
+        val endClamped = end.coerceAtMost(n)
+        val startClamped = start.coerceAtMost(endClamped)
+        if (startClamped >= endClamped) emptyList()
+        else all.subList(startClamped, endClamped)
+    } else {
+        // Сдвиг в прошлое: обычная прокрутка
+        val end = (n - offset).coerceAtLeast(1)
+        val start = (end - w).coerceAtLeast(0)
+        val endClamped = end.coerceAtMost(n)
+        val startClamped = start.coerceAtMost(endClamped)
+        if (startClamped >= endClamped) emptyList()
+        else all.subList(startClamped, endClamped)
+    }
 }
 
 // ── отрисовка ─────────────────────────────────────────────────────
@@ -763,6 +892,7 @@ private fun DrawScope.drawPrice(
     crossX: Float? = null,
     crossY: Float? = null,
     yShift: Float = 0f,
+    xShift: Float = 0f,
     prefs: ChartPreferences = ChartPreferences(),
     /** Линия тренда MTF (клик по карточке). */
     trendLine: app.lavina.greta.data.TrendLineResponse? = null,
@@ -844,7 +974,17 @@ private fun DrawScope.drawPrice(
             if (d > 0) d else 3_600L
         } else 3_600L
     }
-    val tMin = _firstVisibleT.toDouble()
+    // ── ГОРИЗОНТАЛЬНЫЙ СДВИГ (10.12.2026) ──────────────────
+    // Точная копия модели yShift:
+    //   xShift в долях ширины окна (0.25 = четверть),
+    //   переводится в единицы времени через tSpan,
+    //   сдвигает tMin/tMax.
+    // Данные НЕ пересчитываются — окно просто едет.
+    val _tSpanBase = ((_lastVisibleT - _firstVisibleT).toDouble())
+        .coerceAtLeast(1.0)
+    val _tShift = xShift.toDouble() * _tSpanBase
+    val tMinBase = _firstVisibleT.toDouble() - _tShift
+    val tMin = tMinBase
     // ── ПОЛЕ СПРАВА (09.12.2026) ────────────────────────────
     // Базовое поле — 22% ширины окна. futureExtension
     // умножает его: 1 = стандарт, 2 = вдвое дальше в будущее,
@@ -853,7 +993,7 @@ private fun DrawScope.drawPrice(
     // и горизонтальных уровней).
     val _visSpanT = (_lastVisibleT - _firstVisibleT).toDouble()
     val _rightPad = _visSpanT * 0.22 * futureExtension.coerceAtLeast(0.0f).toDouble()
-    val tMax = (_lastVisibleT + _rightPad + _stepT).toDouble()
+    val tMax = (_lastVisibleT + _rightPad + _stepT).toDouble() - _tShift
     val tSpan = (tMax - tMin).coerceAtLeast(1.0)
 
     // ── ДИАПАЗОН Y ВКЛЮЧАЕТ УРОВНИ МАРКЕРОВ ─────────────────
@@ -882,15 +1022,28 @@ private fun DrawScope.drawPrice(
             val _tLo = tMin.toLong()
             val _tHi = tMax.toLong()
             for (i in trendLine.x.indices) {
-                val _t = parseIsoToMs(trendLine.x[i])
+                val _t = parseIsoToSec(trendLine.x[i])
                 if (_t <= 0L || _t < _tLo || _t > _tHi) continue
                 val _v = trendLine.y.getOrNull(i) ?: continue
                 if (_v.isFinite() && _v > 0.0) add(_v)
             }
         }
     }
-    val lows = visWindow.map { it.l } + fc.map { it.lo } + anchorYs
-    val highs = visWindow.map { it.h } + fc.map { it.hi } + anchorYs
+    // ── ФИЛЬТР fc ПО ВРЕМЕНИ (10.12.2026) ───────────────────
+    // БАГ: fc.map{it.lo} включал ВСЕ 6 часов прогноза даже
+    // если видно только 2 часа. При зуме (+) окно сужалось,
+    // а диапазон Y растягивался на будущее → свечи уходили
+    // вниз, между ценой и прогнозом появлялся разрыв.
+    //
+    // ТЕПЕРЬ: в диапазон Y входят только точки fc, попадающие
+    // в видимое окно времени [tMin..tMax] (+ небольшой запас,
+    // чтобы первая точка прогноза не обрезалась).
+    val _tLoY = tMin
+    val _tHiY = tMax
+    val _fcInView = fc.filter { it.t.toDouble() in _tLoY.._tHiY }
+    val _fcForY = if (_fcInView.isEmpty()) fc.take(2) else _fcInView
+    val lows = visWindow.map { it.l } + _fcForY.map { it.lo } + anchorYs
+    val highs = visWindow.map { it.h } + _fcForY.map { it.hi } + anchorYs
     val yMin = lows.minOrNull() ?: 0.0
     val yMax = highs.maxOrNull() ?: 1.0
     // Защита: если диапазон «схлопнулся» (все цены равны),
@@ -981,7 +1134,7 @@ private fun DrawScope.drawPrice(
             var lastLo = 0f
             var lastHi = 0f
             for (i in sb.x.indices) {
-                val t = parseIsoToMs(sb.x[i].replace(' ', 'T'))
+                val t = parseIsoToSec(sb.x[i].replace(' ', 'T'))
                 if (t <= 0L) continue
                 val x = xOf(t)
                 val yHi = yOf(sb.upper[i])
@@ -998,7 +1151,7 @@ private fun DrawScope.drawPrice(
                 // ЗАМЫКАЕМ ПОЛИГОН: обратный ход по нижней границе.
                 // vertical-стенка в конце (lastX, lastHi → lastLo).
                 for (i in sb.x.indices.reversed()) {
-                    val t = parseIsoToMs(sb.x[i].replace(' ', 'T'))
+                    val t = parseIsoToSec(sb.x[i].replace(' ', 'T'))
                     if (t <= 0L) continue
                     band.lineTo(xOf(t), yOf(sb.lower[i]))
                 }
@@ -1013,7 +1166,7 @@ private fun DrawScope.drawPrice(
                 var hiStart = true
                 var loStart = true
                 for (i in sb.x.indices) {
-                    val t = parseIsoToMs(sb.x[i].replace(' ', 'T'))
+                    val t = parseIsoToSec(sb.x[i].replace(' ', 'T'))
                     if (t <= 0L) continue
                     val x = xOf(t)
                     if (hiStart) { lineHi.moveTo(x, yOf(sb.upper[i])); hiStart = false }
@@ -1147,8 +1300,8 @@ private fun DrawScope.drawPrice(
     // одна линия за раз, цвет = цвет карточки на сайте.
     // ДИАГНОСТИКА (10.12.2026):
     if (trendLine != null) {
-        val _dbgT0 = if (trendLine.x.isNotEmpty()) parseIsoToMs(trendLine.x.first()) else 0L
-        val _dbgT1 = if (trendLine.x.isNotEmpty()) parseIsoToMs(trendLine.x.last()) else 0L
+        val _dbgT0 = if (trendLine.x.isNotEmpty()) parseIsoToSec(trendLine.x.first()) else 0L
+        val _dbgT1 = if (trendLine.x.isNotEmpty()) parseIsoToSec(trendLine.x.last()) else 0L
         val _dbgY0 = if (trendLine.y.isNotEmpty()) trendLine.y.first() else 0.0
         val _dbgY1 = if (trendLine.y.isNotEmpty()) trendLine.y.last() else 0.0
         app.lavina.greta.data.GretaLog.info(
@@ -1180,7 +1333,7 @@ private fun DrawScope.drawPrice(
         // от левого края до правого (или до реального конца).
         val allPts = mutableListOf<Pair<Long, Double>>()
         for (i in trendLine.x.indices) {
-            val tMs = parseIsoToMs(trendLine.x[i])
+            val tMs = parseIsoToSec(trendLine.x[i])
             if (tMs <= 0L) continue
             val v = trendLine.y[i]
             if (!v.isFinite()) continue
@@ -1255,8 +1408,12 @@ private fun DrawScope.drawPrice(
         }
     }
 
-    // метки пробоя
+    // ── МЕТКИ ПРОБОЯ (только kind=breakout) ──────────────────
+    // Заказчик (10.12.2026): «не отображать треугольники
+    // мультитренда — только пробоя». Сервер отдаёт в breakouts
+    // и breakout, и trend. Фильтруем.
     for (b in breakouts) {
+        if (b.kind.isNotEmpty() && b.kind != "breakout") continue
         if (b.t < vis.first().t || b.t > vis.last().t) continue
         val x = xOf(b.t)
         val y = yOf(if (b.price > 0.0) b.price else b.anchor)
@@ -1284,6 +1441,8 @@ private fun DrawScope.drawPrice(
     // Полупрозрачные — визуально отличаются от активных.
     // Пересчёт для них уже не делается.
     if (prefs.showHistory) for (h in history) {
+        // Исторические точки — это уже отработанные пробои
+        // (kind в AnchorHistory отсутствует — фильтр не нужен).
         if (h.at < vis.first().t || h.at > vis.last().t) continue
         if (h.price <= 0.0) continue
         val hUp = h.direction == "up"
@@ -1350,6 +1509,10 @@ private fun DrawScope.drawPrice(
     // засоряют полотно. Карточки (MtfSignalsRow) остаются.
     //
     // На графике — только пробои (breakout), как было визуально.
+    // ── ТОЛЬКО ПРОБОИ (10.12.2026) ──────────────────────────
+    // Мультитренд-треугольники (kind=trend) НЕ рисуются по
+    // требованию заказчика — они дублируют карточки под графиком.
+    // Если kind пустой — считаем пробоем (старые ответы сервера).
     val sortedUp = upcoming
         .filter { it.targetAt > 0L && it.anchor > 0.0 }
         .filter { it.kind.isEmpty() || it.kind == "breakout" }
@@ -1577,4 +1740,17 @@ fun parseIsoToMs(iso: String): Long {
         val days = era * 146097L + doe - 719468L
         days * 86_400_000L + hh * 3_600_000L + mi * 60_000L + ss * 1_000L
     } catch (_: Exception) { 0L }
+}
+
+/**
+ * ИЗО-строка → СЕКУНДЫ epoch (10.12.2026).
+ *
+ * КРИТИЧНО: Candle.t и tMin/tMax — в СЕКУНДАХ.
+ * parseIsoToMs отдаёт МИЛЛИСЕКУНДЫ (×1000).
+ * Если использовать его напрямую в xOf() — линия уходит
+ * в 1000 раз за пределы экрана и «не отображается».
+ */
+fun parseIsoToSec(iso: String): Long {
+    val ms = parseIsoToMs(iso)
+    return if (ms > 10_000_000_000L) ms / 1000L else ms
 }

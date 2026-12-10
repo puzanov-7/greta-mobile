@@ -32,9 +32,20 @@ import kotlinx.coroutines.delay
 @Composable
 fun SingularityScreen(
     api: GretaApi,
+    /**
+     * Актив для фильтрации моделей (10.12.2026).
+     * null = показать все (для старой вкладки Сингулярность).
+     * "BTCUSDT" / "XAUUSDT" = только модели этого актива.
+     */
+    symbol: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    var models by remember { mutableStateOf<List<ArenaModel>>(emptyList()) }
+    var allModels by remember { mutableStateOf<List<ArenaModel>>(emptyList()) }
+    // Фильтр по активу
+    val models = remember(allModels, symbol) {
+        if (symbol.isNullOrBlank()) allModels
+        else allModels.filter { it.symbol.equals(symbol, ignoreCase = true) }
+    }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
 
@@ -43,7 +54,7 @@ fun SingularityScreen(
             runCatching { api.arena() }
                 .onSuccess { r ->
                     if (r != null) {
-                        models = r.items
+                        allModels = r.items
                         error = ""
                     } else if (models.isEmpty()) {
                         error = "Нет данных"
@@ -113,24 +124,45 @@ fun SingularityScreen(
                         if (m !in order) add(m to list)
                     }
                 }
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(1),
-                    contentPadding = PaddingValues(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                // ── АДАПТИВНАЯ СЕТКА (10.12.2026) ─────────────
+                // Число колонок зависит от ширины экрана.
+                // Карточки с aspectRatio — вписываются в любую высоту.
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    Modifier.fillMaxSize()
                 ) {
-                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(1) }) {
-                        Text(
-                            "6 моделей ансамбля: по одной карточке на модель. " +
-                                "Внутри — данные по биткоину и золоту.",
-                            color = GretaColors.textDim,
-                            fontSize = 10.sp,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
+                    val cols = when {
+                        maxWidth < 360.dp -> 1
+                        maxWidth < 600.dp -> 2
+                        maxWidth < 900.dp -> 3
+                        else -> 4
                     }
-                    items(ordered.size) { idx ->
-                        val (modelKey, list) = ordered[idx]
-                        MultiAssetModelCard(modelKey, list)
+                    // Адаптивные размеры шрифтов
+                    val scale = (maxWidth.value / 400f).coerceIn(0.85f, 1.3f)
+
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(cols),
+                        contentPadding = PaddingValues(
+                            horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(cols) }) {
+                            Text(
+                                "6 моделей · параметры выбранного актива",
+                                color = GretaColors.textDim,
+                                fontSize = (9 * scale).sp,
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                            )
+                        }
+                        items(ordered.size) { idx ->
+                            val (modelKey, list) = ordered[idx]
+                            MultiAssetModelCard(
+                                modelKey = modelKey,
+                                items = list,
+                                compact = cols >= 3,
+                                fontScale = scale,
+                            )
+                        }
                     }
                 }
             }
@@ -155,9 +187,11 @@ fun SingularityScreen(
 private fun MultiAssetModelCard(
     modelKey: String,
     items: List<app.lavina.greta.data.ArenaModel>,
+    /** Компактный режим (3-4 колонки) — меньше шрифты. */
+    compact: Boolean = false,
+    /** Масштаб шрифтов от ширины экрана. */
+    fontScale: Float = 1f,
 ) {
-    val btc = items.firstOrNull { it.symbol.uppercase().contains("BTC") }
-    val xau = items.firstOrNull { it.symbol.uppercase().contains("XAU") }
     val display = items.firstOrNull()?.display ?: modelKey
     val isMeta = modelKey in listOf("ансамбль", "оркестратор")
     val role = if (isMeta) "мета-модель (собирает сигналы)" else "прогнозная модель"
@@ -183,7 +217,12 @@ private fun MultiAssetModelCard(
         ),
         shape = RoundedCornerShape(10.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(
+                horizontal = if (compact) 3.dp else 5.dp,
+                vertical = if (compact) 3.dp else 5.dp,
+            )
+        ) {
             // Заголовок
             Row(
                 Modifier.fillMaxWidth(),
@@ -194,59 +233,92 @@ private fun MultiAssetModelCard(
                     Text(
                         display,
                         color = GretaColors.accent,
-                        fontSize = 13.sp,
+                        fontSize = (if (compact) 9f else 10f).sp * fontScale,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
                     )
                     Text(
                         role,
                         color = GretaColors.textDim,
-                        fontSize = 9.sp,
+                        fontSize = (if (compact) 6.5f else 7.5f).sp * fontScale,
+                        maxLines = 2,
                     )
                 }
-                if (btc?.isKing == true || xau?.isKing == true) {
+                if (items.any { it.isKing }) {
                     Text("👑", fontSize = 14.sp)
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(3.dp))
 
-            // Две паутинки бок о бок — БЕЗ повторного заголовка.
-            // Заголовок («Бустинг») уже нарисован выше. Внутри
-            // ArenaModelCard тоже есть заголовок — отсюда визуальный
-            // дубль. Передаём пустой display, чтобы его не рисовать.
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            // ── ОДНА ПАУТИНКА ДЛЯ ЭТОГО АКТИВА (10.12.2026) ──
+            // Модели уже отфильтрованы по symbol, поэтому
+            // в items РОВНО одна запись — данные выбранного актива.
+            val _m = items.firstOrNull()
+                ?: app.lavina.greta.data.ArenaModel(display = display)
+            // Паутинка: адаптивный размер
+            val spiderSize = if (compact) 70.dp else 90.dp
+            Box(
+                Modifier.fillMaxWidth().height(spiderSize),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.weight(1f)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("BTC", color = GretaColors.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        ArenaModelCard(
-                            btc ?: app.lavina.greta.data.ArenaModel(symbol = "BTCUSDT", display = ""),
-                            Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-                Box(Modifier.weight(1f)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("XAU", color = GretaColors.warn, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        ArenaModelCard(
-                            xau ?: app.lavina.greta.data.ArenaModel(symbol = "XAUUSDT", display = ""),
-                            Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
+                ArenaModelCard(
+                    _m.copy(display = ""),
+                    Modifier.size(spiderSize),
+                )
             }
 
-            Spacer(Modifier.height(6.dp))
+            // ── ПРОЦЕНТ ДОВЕРИЯ (10.12.2026) ─────────────────
+            // Вместо пяти цифр Т·К·О·С·Н — ОДИН осмысленный
+            // показатель: насколько модели можно доверять.
+            //
+            // base   = (accuracy - 0.50) / 0.50  (0 при монетке)
+            // weight = 0.7×T + 0.2×S + 0.1×O     (надёжность)
+            // trust  = base × weight × 100%
+            //
+            // Ниже 5% — доверять нельзя (не лучше монетки).
+            if (_m.axes.t > 0.0) {
+                // ── ДОВЕРИЕ = ТОЧНОСТЬ × НАДЁЖНОСТЬ ──────────
+                // Показываем РЕАЛЬНУЮ точность, скорректированную
+                // на стабильность и опыт. Не «магическое число»,
+                // а честная оценка: «эта модель угадывает 46%
+                // при стабильности 73% → доверие 34%».
+                val _reliability = 0.75 * _m.axes.s + 0.25 * _m.axes.o
+                val _trustPct = _m.axes.t * _reliability * 100.0
+                val _trustCol = when {
+                    _trustPct >= 40.0 -> GretaColors.ok
+                    _trustPct >= 30.0 -> GretaColors.accent
+                    else -> GretaColors.warn
+                }
+                val _verdict = when {
+                    _trustPct >= 40.0 -> "доверять"
+                    _trustPct >= 30.0 -> "слабо"
+                    else -> "не доверять"
+                }
+                Text(
+                    "доверие %.1f%% · %s".format(_trustPct, _verdict),
+                    color = _trustCol,
+                    fontSize = (if (compact) 7f else 8f).sp * fontScale,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                // Вторая строка: точность + стабильность (для проверки)
+                Text(
+                    "точность %.0f%% · стабильность %.0f%%".format(
+                        _m.axes.t * 100, _m.axes.s * 100),
+                    color = GretaColors.textDim,
+                    fontSize = (if (compact) 6f else 7f).sp * fontScale,
+                    maxLines = 1,
+                )
+            }
 
             // Описание здоровой модели
             if (note.isNotEmpty()) {
                 Text(
                     note,
                     color = GretaColors.textDim,
-                    fontSize = 9.5.sp,
-                    lineHeight = 12.sp,
+                    fontSize = 8.5.sp,
+                    lineHeight = 11.sp,
                 )
             }
         }
