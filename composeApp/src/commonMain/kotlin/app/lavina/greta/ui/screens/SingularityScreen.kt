@@ -1,6 +1,7 @@
 package app.lavina.greta.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -86,62 +87,148 @@ fun SingularityScreen(
                 )
             }
             else -> {
-                // Группировка по символу — как на сервере
-                val bySymbol = models.groupBy { it.symbol }
+                // ── ГРУППИРОВКА ПО МОДЕЛИ (10.12.2026) ─────────
+                // Заказчик: «по одной карточке на каждую модель,
+                // как в дашборде — 6 карточек, не по активам».
+                //
+                // Было: BTC 6 + XAU 6 = 12 карточек.
+                // Стало: 6 моделей, внутри — данные обоих активов.
+                // ── КЛЮЧ = DISPLAY (сервер не отдаёт model) ──────
+                // В дашборде 6 моделей с русскими названиями:
+                //   Бустинг, Сезонность, Статистика, Нейросеть остатков,
+                //   Ансамбль, Оркестратор
+                // Группируем по display — это то, что приходит в API.
+                fun norm(s: String): String = s.lowercase().replace("ё", "е").trim()
+                val byModel = models.groupBy { norm(it.display) }
+                val order = listOf(
+                    "бустинг", "сезонность", "статистика",
+                    "нейросеть остатков", "ансамбль", "оркестратор",
+                )
+                val ordered = buildList {
+                    for (m in order) {
+                        val list = byModel[m] ?: continue
+                        add(m to list)
+                    }
+                    for ((m, list) in byModel) {
+                        if (m !in order) add(m to list)
+                    }
+                }
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Fixed(1),
                     contentPadding = PaddingValues(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // ПЛОСКИЙ СПИСОК: заголовок + 6 карточек.
-                    // БАГ (найдено): вложенный forEach с item()/items()
-                    // внутри LazyVerticalGrid создавал динамические
-                    // группы, которые Compose не пересобирал —
-                    // показывались не все модели.
-                    //
-                    // Теперь строим плоский список элементов: сначала
-                    // заголовок актива, затем ровно его 6 моделей.
-                    val flat: List<Any> = bySymbol.flatMap { (sym, list) ->
-                        listOf(sym as Any) + list.take(6)
+                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(1) }) {
+                        Text(
+                            "6 моделей ансамбля: по одной карточке на модель. " +
+                                "Внутри — данные по биткоину и золоту.",
+                            color = GretaColors.textDim,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
                     }
-                    items(flat.size) { idx ->
-                        when (val el = flat[idx]) {
-                            is String -> Text(
-                                el,
-                                color = GretaColors.accent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-                            )
-                            is app.lavina.greta.data.ArenaModel ->
-                                ArenaModelCard(el, Modifier.fillMaxWidth())
-                        }
-                    }
-                    // Легенда
-                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
-                        Column(Modifier.padding(8.dp)) {
-                            Text(
-                                "Как читать",
-                                color = GretaColors.accent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Т — точность · К — качество · О — опыт · " +
-                                    "С — стабильность · Н — активность.\n" +
-                                    "Крупнее и ровнее фигура — модель лучше. " +
-                                    "50% = угадывание как монетка.\n" +
-                                    "👑 — самая точная, ровно одна на карте. " +
-                                    "⚔️ — работает в ансамбле.",
-                                color = GretaColors.textDim,
-                                fontSize = 10.sp,
-                                lineHeight = 14.sp,
-                            )
-                        }
+                    items(ordered.size) { idx ->
+                        val (modelKey, list) = ordered[idx]
+                        MultiAssetModelCard(modelKey, list)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * КАРТОЧКА ОДНОЙ МОДЕЛИ С ДАННЫМИ ПО ОБОИМ АКТИВАМ (10.12.2026).
+ *
+ * Заказчик: «в дашборде 6 карточек моделей, общие без разделения
+ * по активам — эти же данные публикуй в приложении + описание,
+ * как должна выглядеть здоровая модель».
+ *
+ * Показываем:
+ *   • название модели и её роль (прогнозная / мета);
+ *   • паутинку по каждому активу (BTC | XAU) рядом;
+ *   • ось-метрики Т·К·О·С·Н для быстрого чтения;
+ *   • описание «как должна выглядеть здоровая модель».
+ */
+@Composable
+private fun MultiAssetModelCard(
+    modelKey: String,
+    items: List<app.lavina.greta.data.ArenaModel>,
+) {
+    val btc = items.firstOrNull { it.symbol.uppercase().contains("BTC") }
+    val xau = items.firstOrNull { it.symbol.uppercase().contains("XAU") }
+    val display = items.firstOrNull()?.display ?: modelKey
+    val isMeta = modelKey in listOf("ансамбль", "оркестратор")
+    val role = if (isMeta) "мета-модель (собирает сигналы)" else "прогнозная модель"
+    val note = when (modelKey) {
+        "бустинг" -> "Градиентный бустинг. Стабильный эдж, лучшая точность. " +
+            "Здоровая: точность > 55%, опыт > 5 000 наблюдений, стабильность > 0.6."
+        "сезонность" -> "Сезонность и тренд. Хороша на длинных горизонтах. " +
+            "Здоровая: точность > 52%, стабильность > 0.5."
+        "статистика" -> "Базовая статистическая модель — эталон для сравнения. " +
+            "Здоровая: точность > 50%, регулярные обновления."
+        "нейросеть остатков" -> "Нейросеть на остатках. Ловит отклонения. " +
+            "Здоровая: точность > 50%, активность > 0.5."
+        "ансамбль" -> "Коллективное мнение 4 прогнозных моделей. " +
+            "Здоровая: точность выше любой одиночной модели."
+        "оркестратор" -> "Комбинирует сигналы с учётом режима рынка. " +
+            "Здоровая: точность > 55%, стабильность > 0.6."
+        else -> ""
+    }
+
+    androidx.compose.material3.Card(
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = GretaColors.surface,
+        ),
+        shape = RoundedCornerShape(10.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+            // Заголовок
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        display,
+                        color = GretaColors.accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        role,
+                        color = GretaColors.textDim,
+                        fontSize = 9.sp,
+                    )
+                }
+                if (btc?.isKing == true || xau?.isKing == true) {
+                    Text("👑", fontSize = 14.sp)
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            // Две паутинки бок о бок
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ArenaModelCard(btc ?: app.lavina.greta.data.ArenaModel(symbol = "BTCUSDT", display = "$display · BTC"), Modifier.weight(1f))
+                ArenaModelCard(xau ?: app.lavina.greta.data.ArenaModel(symbol = "XAUUSDT", display = "$display · XAU"), Modifier.weight(1f))
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            // Описание здоровой модели
+            if (note.isNotEmpty()) {
+                Text(
+                    note,
+                    color = GretaColors.textDim,
+                    fontSize = 9.5.sp,
+                    lineHeight = 12.sp,
+                )
             }
         }
     }

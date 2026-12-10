@@ -1,5 +1,7 @@
 package app.lavina.greta
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -181,13 +183,48 @@ fun App(
                     fontSize = 16.sp, fontWeight = FontWeight.Bold)
             },
             text = {
-                Column {
+                // ── ПРОКРУТКА (10.12.2026) ───────────────────
+                // Заказчик: «информацию нельзя прокрутить,
+                // текст обрезается». Теперь Column скроллится,
+                // высота ограничена 60% экрана.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
                     Text(
-                        "Платёжная система находится в разработке. " +
-                            "Токены начисляются автоматически.",
-                        fontSize = 13.sp, color = GretaColors.text,
+                        "Оплата токенов",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GretaColors.text,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Скоро вы сможете оплатить токены прямо в приложении " +
+                            "через Ozon. Пока токены начисляются вручную по запросу.",
+                        fontSize = 12.sp,
+                        color = GretaColors.textDim,
+                        lineHeight = 16.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Как пополнить сейчас",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GretaColors.accent,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "1. Напишите на lk-kvant@yandex.ru\n" +
+                            "2. Укажите ID устройства из раздела «Профиль»\n" +
+                            "3. Укажите желаемое количество токенов\n" +
+                            "4. Мы начислим их в течение рабочего дня",
+                        fontSize = 11.sp,
+                        color = GretaColors.text,
+                        lineHeight = 16.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
                     Text(
                         Legal.TOKENS_TERMS,
                         fontSize = 10.sp, color = GretaColors.textDim,

@@ -79,7 +79,7 @@ fun MtfSignalsRow(
     onSelect: (String?) -> Unit = {},
 ) {
     if (signals.isEmpty()) return
-    Column(modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+    Column(modifier.padding(horizontal = 4.dp, vertical = 1.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -87,19 +87,19 @@ fun MtfSignalsRow(
         ) {
             Text(
                 app.lavina.greta.i18n.L.t("trend.section").uppercase(),
-                color = GretaColors.textDim, fontSize = 9.sp,
+                color = GretaColors.textDim, fontSize = 7.sp,
                 letterSpacing = 1.sp, fontWeight = FontWeight.Bold,
             )
             if (selectedScale != null) {
                 val st = mtfStyle(selectedScale, "")
                 Text(
                     "● " + app.lavina.greta.i18n.L.t("trend.active"),
-                    color = st.color, fontSize = 8.5.sp,
+                    color = st.color, fontSize = 7.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(1.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             signals.take(4).forEach { s ->
                 val st = mtfStyle(s.scale, s.kind)
@@ -132,43 +132,43 @@ fun MtfSignalsRow(
                         .then(
                             if (isOn) {
                                 Modifier
-                                    .background(st.color.copy(alpha = 0.18f), RoundedCornerShape(7.dp))
-                                    .border(2.dp, st.color, RoundedCornerShape(7.dp))
+                                    .background(st.color.copy(alpha = 0.18f), RoundedCornerShape(4.dp))
+                                    .border(1.dp, st.color, RoundedCornerShape(4.dp))
                             } else {
                                 Modifier
                                     .background(
                                         androidx.compose.ui.graphics.Color.White.copy(alpha = 0.02f),
-                                        RoundedCornerShape(7.dp),
+                                        RoundedCornerShape(4.dp),
                                     )
-                                    .border(1.dp, st.color.copy(alpha = 0.25f), RoundedCornerShape(7.dp))
+                                    .border(1.dp, st.color.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
                             }
                         )
                         .clickableNoRipple { onSelect(if (isOn) null else s.scale) }
-                        .padding(vertical = 5.dp, horizontal = 4.dp),
+                        .padding(vertical = 2.dp, horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         app.lavina.greta.i18n.L.t(scaleKey) + " " +
                             app.lavina.greta.i18n.L.t(subKey),
                         color = if (isOn) st.color else st.color.copy(alpha = 0.85f),
-                        fontSize = 8.5.sp,
+                        fontSize = 7.sp,
                         fontWeight = if (isOn) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1,
                     )
-                    Spacer(Modifier.height(1.dp))
+                    Spacer(Modifier.height(0.dp))
                     Text(
                         "$arrow${(s.confidence * 100).toInt()}%",
-                        color = st.color, fontSize = 10.5.sp,
+                        color = st.color, fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         app.lavina.greta.i18n.L.t(kindKey),
-                        color = GretaColors.textDim, fontSize = 7.5.sp,
+                        color = GretaColors.textDim, fontSize = 6.sp,
                         maxLines = 1,
                     )
                     Text(
                         "${app.lavina.greta.i18n.L.t("trend.progress")} ${s.progressPct.toInt()}%",
-                        color = GretaColors.textDim, fontSize = 7.5.sp,
+                        color = GretaColors.textDim, fontSize = 6.sp,
                     )
                 }
             }

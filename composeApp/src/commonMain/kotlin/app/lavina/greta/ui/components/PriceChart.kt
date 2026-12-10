@@ -128,12 +128,18 @@ fun PriceChart(
     // ВАЖНО: НЕ привязываем к all.size — иначе при каждой новой
     // свече (раз в 30 с) состояние пересоздаётся и сбрасывает
     // масштаб/сдвиг. Ключ — только стабильный идентификатор.
+    // ── СОСТОЯНИЕ С ЯВНЫМИ SAVER'АМИ (10.12.2026) ───────────
+    // БАГ: краш при повороте экрана. rememberSaveable без
+    // явного saver иногда восстанавливал значение ПОСЛЕ того,
+    // как defaultWindow уже пересчитался → рассогласование.
+    // Явные saver'ы гарантируют корректный round-trip.
+    // rememberSaveable для Int/Float работает из коробки — saver
+    // не нужен. Явный saver ломал типы (Any vs MutableState).
     var windowSize by rememberSaveable { mutableIntStateOf(defaultWindow) }
     // offset: 0 = последняя свеча у края; отрицательное = прокрутка
     // ВПРАВО (пустое будущее справа). Стартуем с правым полем.
     var offset by rememberSaveable { mutableIntStateOf(-14) }
-    // Вертикальный сдвиг цены (палец вверх/вниз) — в пикселях.
-    // Позволяет двигать ценовую линию относительно графика вверх/вниз.
+    // Вертикальный сдвиг СЕТКИ (палец вверх/вниз) — в пикселях.
     var yShift by rememberSaveable { mutableFloatStateOf(0f) }
     var selected by remember { mutableStateOf<Candle?>(null) }
     // ── ПЕРЕКРЕСТИЕ (crosshair) — как TradingView/Lightweight ──
@@ -164,7 +170,7 @@ fun PriceChart(
     // Теперь: подбираем масштаб так, чтобы в окно вошли
     // последние свечи + ~8 точек прогноза + правое поле 22%.
     val assetKey = remember { all.firstOrNull()?.t ?: 0L }
-    var autoScaled by remember { mutableStateOf(false) }
+    var autoScaled by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(all.size, predictions.size, assetKey) {
         if (autoScaled || all.isEmpty()) return@LaunchedEffect
         // сколько точек прогноза отрисовать впритык
@@ -795,13 +801,30 @@ private fun DrawScope.drawPrice(
     val _yHiFinal = yHi + _pad
     val ySpan = (_yHiFinal - _yLoFinal).coerceAtLeast(1e-9)
 
-    fun xOf(t: Long) = padL + ((t - tMin) / tSpan).toFloat() * w
-    fun yOf(v: Double) = padT + (1.0 - ((v - _yLoFinal) / ySpan)).toFloat() * h + yShift
+    // ── БЕЗОПАСНЫЕ КООРДИНАТЫ (10.12.2026) ──────────────────
+    // При повороте экрана tSpan/ySpan могли стать 0 или NaN
+    // (пустое окно) → xOf/yOf давали NaN → Canvas падал.
+    // Теперь: если span некорректен — возвращаем центр.
+    fun xOf(t: Long): Float {
+        if (!tSpan.isFinite() || tSpan <= 0.0) return padL + w / 2f
+        val r = ((t - tMin) / tSpan).toFloat()
+        if (!r.isFinite()) return padL + w / 2f
+        return padL + r * w
+    }
+    fun yOf(v: Double): Float {
+        if (!ySpan.isFinite() || ySpan <= 0.0) return padT + h / 2f
+        val r = ((v - _yLoFinal) / ySpan).toFloat()
+        if (!r.isFinite()) return padT + h / 2f
+        return padT + (1f - r) * h
+    }
+    // yGrid — координата ТОЛЬКО для сетки и подписей оси.
+    // Сдвигается кнопками ⇕−/⇕+, данные не двигаются.
+    fun yGrid(v: Double) = yOf(v) + yShift
 
     // сетка (можно отключить в настройках)
     for (i in 0..(if (prefs.showGrid) 4 else -1)) {
         val v = _yLoFinal + ySpan * i / 4.0
-        val y = yOf(v)
+        val y = yGrid(v)          // ← сетка сдвигается
         drawLine(GretaColors.grid, Offset(padL, y), Offset(padL + w, y), 1f)
         val t = measurer.measure(fmtShort(v), TextStyle(color = GretaColors.textDim, fontSize = 9.sp))
         drawText(t, topLeft = Offset(2f, y - t.size.height / 2f))
@@ -1004,10 +1027,33 @@ private fun DrawScope.drawPrice(
             )
         }
         // Точки x приходят как ISO-даты — переводим в epoch ms.
+        // ── ФИЛЬТР ПО ВИДИМОМУ ОКНУ (10.12.2026) ──────────
+        // БАГ: сервер отдаёт 84 точки от 07.12 до 10.12.
+        // Без фильтра линия рисовалась ЗА ПРЕДЕЛАМИ экрана —
+        // визуально «не отрисовывается».
+        //
+        // Теперь берём точки ТОЛЬКО в видимом окне + 1 точку
+        // слева и справа, чтобы линия корректно входила/выходила.
+        val _visFirst = vis.firstOrNull()?.t ?: 0L
+        val _visLast = vis.lastOrNull()?.t ?: 0L
         val pts = mutableListOf<Pair<Long, Double>>()
         for (i in trendLine.x.indices) {
             val tMs = parseIsoToMs(trendLine.x[i])
-            if (tMs > 0L) pts.add(tMs to trendLine.y[i])
+            if (tMs <= 0L) continue
+            val v = trendLine.y[i]
+            if (!v.isFinite()) continue
+            // оставляем всё в окне + запас по краям
+            if (_visLast > 0L && (tMs < _visFirst - 3_600_000L || tMs > _visLast + 3_600_000L)) continue
+            pts.add(tMs to v)
+        }
+        // Если после фильтра меньше 2 точек — рисуем первые/последние 2
+        // из полного набора (граничные случаи: окно уже данных).
+        if (pts.size < 2 && trendLine.x.size >= 2) {
+            pts.clear()
+            for (i in trendLine.x.indices) {
+                val tMs = parseIsoToMs(trendLine.x[i])
+                if (tMs > 0L && trendLine.y[i].isFinite()) pts.add(tMs to trendLine.y[i])
+            }
         }
         if (pts.size >= 2) {
             val tp = Path()

@@ -256,22 +256,38 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSentiment(
         drawPath(ln, col, style = Stroke(2.2f, cap = StrokeCap.Round))
     }
 
-    // ── ТОЧКИ-НОВОСТИ ───────────────────────────────────────
-    // Пороги как на сервере: >0.02 зелёная, <-0.02 красная,
-    // иначе нейтральная (серо-голубая). Раньше было ±0.15 —
-    // почти все новости попадали в «нейтральные» одним серым
-    // пятном. Размер 10px + светлая обводка как в браузере.
-    val nNews = news.filter { it.t in (vis.first().t)..(vis.last().t) }
-    for (n in nNews) {
-        val x = xOf(n.t)
-        val y = yOf(n.score)
+    // ── МЕТКИ ПРОВЕРЕННЫХ НОВОСТЕЙ (10.12.2026) ────────────
+    // БАГ: раньше рисовали по `news` (List<NewsItem> — статьи),
+    // которые не привязаны к линии графика. Меток не было видно.
+    //
+    // Сервер отдаёт в points поле `news: Int` — сколько новостей
+    // попало в 15-минутное окно. Это ТО ЖЕ, что кружки на
+    // дашборде. Рисуем их здесь:
+    //   • цвет = знак score (зелёный/красный/нейтральный);
+    //   • размер = больше новостей → крупнее точка;
+    //   • белая обводка как в дашборде.
+    //
+    // Фильтр по hasNews позволяет не загромождать график, если
+    // новостей много: показываем только окна с СИЛЬНЫМ сдвигом
+    // ИЛИ с большим количеством новостей.
+    // vis — видимый срез точек (уже содержит t/score/news).
+    val visPoints = vis.filter { p -> p.news > 0 }
+    // Берём не больше 40 точек, чтобы не «залить» экран.
+    val drawNews = if (visPoints.size <= 40) visPoints
+                   else visPoints.sortedByDescending { it.news }.take(40)
+                       .sortedBy { it.t }
+    for (p in drawNews) {
+        val x = xOf(p.t)
+        val y = yOf(p.score)
         val col = when {
-            n.score > 0.02 -> Color(0xFF2ECC71)
-            n.score < -0.02 -> Color(0xFFE74C3C)
+            p.score > 0.02 -> Color(0xFF2ECC71)
+            p.score < -0.02 -> Color(0xFFE74C3C)
             else -> Color(0xFF8B95A7)
         }
-        drawCircle(Color.White.copy(alpha = 0.25f), 5.6f, Offset(x, y))
-        drawCircle(col, 4.6f, Offset(x, y))
+        // Размер по количеству новостей: 3..8 px
+        val sz = (2.8f + (p.news.coerceIn(1, 200) / 200f) * 5.2f)
+        drawCircle(Color.White.copy(alpha = 0.30f), sz + 1.2f, Offset(x, y))
+        drawCircle(col, sz, Offset(x, y))
     }
 
     // подписи времени

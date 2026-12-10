@@ -622,19 +622,51 @@ private fun MarketTab(
                     )
                 }
             }
-            // Настройки графика (тип, сетка, прогноз, маркеры)
-            Box(
-                Modifier
-                    .width(30.dp)
-                    .height(26.dp)
-                    .background(GretaColors.surfaceAlt, RoundedCornerShape(6.dp))
-                    .clickable { onOpenSettings() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("⋮", color = GretaColors.accent, fontSize = 16.sp,
-                     fontWeight = FontWeight.Bold)
-            }
+            // Кнопка ⋮ УДАЛЕНА (10.12.2026) — заказчик:
+            // «ничего не делает». Настройки доступны через
+            // главное меню, отдельная кнопка только путает.
         }
+
+        // График — на всю оставшуюся высоту
+        // Главный график цены — основная высота
+        PriceChart(
+            candles = candlesForChart,
+            symbol = symbol,
+            closedCandles = closedCandles,
+            predictions = c?.predictions ?: emptyList(),
+            breakouts = c?.breakouts ?: emptyList(),
+            upcoming = c?.upcoming ?: emptyList(),
+            history = c?.history ?: emptyList(),
+            prefs = prefs,
+            resetViewSignal = resetViewSignal,
+            navCommand = navCommand,
+            navSeq = navSeq,
+            trendLine = trendLine,
+            serverBand = serverBand,
+            futureExtension = futureExt,
+            yScale = yScale,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        )
+
+
+        // ── ПАНЕЛЬ НАВИГАЦИИ (кнопки вместо жестов) ─────────
+        app.lavina.greta.ui.components.ChartNavBar(
+            onPanLeft = { sendNav(app.lavina.greta.ui.components.NavCommand.PanLeft) },
+            onPanRight = { sendNav(app.lavina.greta.ui.components.NavCommand.PanRight) },
+            onPanUp = { sendNav(app.lavina.greta.ui.components.NavCommand.PanUp) },
+            onPanDown = { sendNav(app.lavina.greta.ui.components.NavCommand.PanDown) },
+            onZoomIn = { sendNav(app.lavina.greta.ui.components.NavCommand.ZoomIn) },
+            onZoomOut = { sendNav(app.lavina.greta.ui.components.NavCommand.ZoomOut) },
+            onReset = { onResetView() },
+            // ── РАСШИРЕНИЕ СЕТКИ (09.12.2026) ───────────────
+            onExtendFuture = { futureExt = (futureExt * 1.6f).coerceAtMost(50f) },
+            onShrinkFuture = { futureExt = (futureExt / 1.6f).coerceAtLeast(0.2f) },
+            onScaleYOut = { yScale = (yScale * 1.3f).coerceAtMost(10f) },
+            onScaleYIn = { yScale = (yScale / 1.3f).coerceAtLeast(0.2f) },
+            onResetGrid = { futureExt = 1.0f; yScale = 1.0f },
+            futureExt = futureExt,
+            yScale = yScale,
+        )
 
         // ── МУЛЬТИТАЙМФРЕЙМОВЫЕ СИГНАЛЫ ─────────────────────
         // Показываем короткий/средний/недельный/месячный
@@ -670,46 +702,6 @@ private fun MarketTab(
                 }
             }
         }
-
-        // ── ПАНЕЛЬ НАВИГАЦИИ (кнопки вместо жестов) ─────────
-        app.lavina.greta.ui.components.ChartNavBar(
-            onPanLeft = { sendNav(app.lavina.greta.ui.components.NavCommand.PanLeft) },
-            onPanRight = { sendNav(app.lavina.greta.ui.components.NavCommand.PanRight) },
-            onPanUp = { sendNav(app.lavina.greta.ui.components.NavCommand.PanUp) },
-            onPanDown = { sendNav(app.lavina.greta.ui.components.NavCommand.PanDown) },
-            onZoomIn = { sendNav(app.lavina.greta.ui.components.NavCommand.ZoomIn) },
-            onZoomOut = { sendNav(app.lavina.greta.ui.components.NavCommand.ZoomOut) },
-            onReset = { onResetView() },
-            // ── РАСШИРЕНИЕ СЕТКИ (09.12.2026) ───────────────
-            onExtendFuture = { futureExt = (futureExt * 1.6f).coerceAtMost(50f) },
-            onShrinkFuture = { futureExt = (futureExt / 1.6f).coerceAtLeast(0.2f) },
-            onScaleYOut = { yScale = (yScale * 1.3f).coerceAtMost(10f) },
-            onScaleYIn = { yScale = (yScale / 1.3f).coerceAtLeast(0.2f) },
-            onResetGrid = { futureExt = 1.0f; yScale = 1.0f },
-            futureExt = futureExt,
-            yScale = yScale,
-        )
-
-        // График — на всю оставшуюся высоту
-        // Главный график цены — основная высота
-        PriceChart(
-            candles = candlesForChart,
-            symbol = symbol,
-            closedCandles = closedCandles,
-            predictions = c?.predictions ?: emptyList(),
-            breakouts = c?.breakouts ?: emptyList(),
-            upcoming = c?.upcoming ?: emptyList(),
-            history = c?.history ?: emptyList(),
-            prefs = prefs,
-            resetViewSignal = resetViewSignal,
-            navCommand = navCommand,
-            navSeq = navSeq,
-            trendLine = trendLine,
-            serverBand = serverBand,
-            futureExtension = futureExt,
-            yScale = yScale,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-        )
 
         // ── ИНДИКАТОРЫ: компактная панель, включается по кнопке ──
         // Заказчик: индикаторы занимали пол-экрана и не регулировались.

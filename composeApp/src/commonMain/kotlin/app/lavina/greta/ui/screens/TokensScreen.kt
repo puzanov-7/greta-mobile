@@ -109,17 +109,17 @@ fun TokensScreen(
 
                 TabAccessRow(
                     title = "Рынок",
-                    subtitle = "график цены, прогноз, пробои · базовый тариф",
+                    subtitle = "график цены, прогноз, пробои",
                     checked = tabAccess.market,
                 ) { onTabAccess(tabAccess.copy(market = it)) }
                 TabAccessRow(
                     title = "Сентимент",
-                    subtitle = "новостной фон · в 2 раза дороже рынка",
+                    subtitle = "новостной фон и разбор новостей",
                     checked = tabAccess.sentiment,
                 ) { onTabAccess(tabAccess.copy(sentiment = it)) }
                 TabAccessRow(
                     title = "Дайджест",
-                    subtitle = "текстовый разбор · в 3 раза дороже сентимента",
+                    subtitle = "текстовый разбор рынка",
                     checked = tabAccess.digest,
                 ) { onTabAccess(tabAccess.copy(digest = it)) }
 

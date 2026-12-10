@@ -25,11 +25,13 @@ import app.lavina.greta.ui.theme.GretaColors
  *   • на телефоне свайп по свечам часто «съедался» системой;
  *   • кнопки предсказуемы и работают с первого раза.
  *
- * Кнопки:
- *   ←  →   прокрутка по времени (на 25% окна)
- *   ↑  ↓   сдвиг ценовой шкалы (на 15% высоты)
- *   −  +   отдалить / приблизить (на 25% свечей)
- *   ⤢      сброс вида
+ * Кнопки УПРАВЛЯЮТ ТОЛЬКО СЕТКОЙ (10.12.2026) —
+ * НЕ линиями и НЕ метками прогноза:
+ *   ◀  ▶    прокрутка по времени
+ *   ⇕−  ⇕+  вертикальная сетка (сжать/расширить)
+ *   −  +    зум свечей
+ *   ⌂       сброс
+ *   ↔−  ↔+  горизонтальная сетка (сузить/расширить будущее)
  */
 /** Команда навигации графика (кнопочное управление). */
 enum class NavCommand {
@@ -96,13 +98,18 @@ fun ChartNavBar(
             NavBtn("◀", "раньше", onPanLeft, Modifier.weight(1f))
             NavBtn("▶", "позже", onPanRight, Modifier.weight(1f))
             Spacer(Modifier.width(3.dp))
-            NavBtn("▲", "цена вверх", onPanUp, Modifier.weight(1f))
-            NavBtn("▼", "цена вниз", onPanDown, Modifier.weight(1f))
+            // ── ВЕРТИКАЛЬНЫЙ СДВИГ СЕТКИ (10.12.2026) ──────
+            // ИНВЕРТИРОВАНО: «вверх» теперь визуально поднимает
+            // сетку (цена смещается вниз), а раньше было наоборот.
+            // Символы ⇕− / ⇕+ — как у кнопок растяжения: понятно,
+            // что управляем МАСШТАБОМ СЕТКИ, а не ценой.
+            NavBtn("⇕−", "сетка вверх (сжать)", onPanUp, Modifier.weight(1f))
+            NavBtn("⇕+", "сетка вниз (расширить)", onPanDown, Modifier.weight(1f))
             Spacer(Modifier.width(3.dp))
             NavBtn("−", "отдалить", onZoomOut, Modifier.weight(1f))
             NavBtn("+", "приблизить", onZoomIn, Modifier.weight(1f))
             Spacer(Modifier.width(3.dp))
-            NavBtn("⤢", "сброс", onReset, Modifier.weight(1f))
+            NavBtn("⌂", "сброс", onReset, Modifier.weight(1f))
         }
 
         Spacer(Modifier.height(4.dp))
@@ -120,10 +127,12 @@ fun ChartNavBar(
                 fontSize = 9.sp,
                 letterSpacing = 0.6.sp,
             )
-            // Горизонталь: сузить поле будущего
-            NavBtn("◄", "сузить будущее", onShrinkFuture, Modifier.weight(1f))
-            // Горизонталь: расширить поле будущего (вправо)
-            NavBtn("►", "расширить будущее",
+            // ── ГОРИЗОНТАЛЬНОЕ РАСТЯЖЕНИЕ (10.12.2026) ─────
+            // Заказчик: «добавь символы на кнопки горизонтального
+            // растяжения, как на кнопках вертикального».
+            // Теперь ↔− / ↔+ — симметрично с ⇕− / ⇕+.
+            NavBtn("↔−", "сузить сетку по горизонтали", onShrinkFuture, Modifier.weight(1f))
+            NavBtn("↔+", "расширить сетку по горизонтали",
                    onExtendFuture, Modifier.weight(1f))
             Spacer(Modifier.width(3.dp))
             // Вертикаль: шире
