@@ -98,6 +98,8 @@ data class AnchorHistory(
     val outcome: String = "",
     @SerialName("end_at") val endAt: Long = 0,
     @SerialName("end_price") val endPrice: Double = 0.0,
+    /** Куда РЕАЛЬНО пошла цена: up | down | flat (10.12.2026). */
+    @SerialName("direction_real") val directionReal: String = "",
 )
 
 /** Объединённый ответ: сентимент-график + кошелёк. */

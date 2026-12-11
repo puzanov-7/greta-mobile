@@ -1,6 +1,7 @@
 package app.lavina.greta.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,6 +35,8 @@ import app.lavina.greta.ui.theme.GretaColors
 fun DigestText(
     d: DigestResponse,
     modifier: Modifier = Modifier,
+    /** Ближайший пробой (если есть) — для жёлтого предупреждения. */
+    upcoming: List<app.lavina.greta.data.UpcomingBreakout> = emptyList(),
 ) {
     if (d.sections.isEmpty() && d.news.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) {
@@ -70,6 +73,60 @@ fun DigestText(
                     color = GretaColors.textDim,
                     fontSize = 9.5.sp,
                 )
+            }
+        }
+
+        // ── 1b. ПРЕДУПРЕЖДЕНИЕ О ПРОБОЕ (10.12.2026) ────────
+        // Заказчик: «предупреждение о пробое выделить жёлтым».
+        // Берём ближайший будущий пробой (kind=breakout).
+        val _nextBrk = upcoming
+            .filter { u -> u.kind.isEmpty() || u.kind == "breakout" }
+            .filter { u -> u.anchor > 0.0 && u.targetAt > 0L }
+            .minByOrNull { it.targetAt }
+        if (_nextBrk != null) {
+            item {
+                val _dirUp = _nextBrk.direction == "up"
+                val _nowS = app.lavina.greta.data.currentTimeMillis() / 1000L
+                val _secs = (_nextBrk.targetAt - _nowS).coerceAtLeast(0L)
+                val _when = when {
+                    _secs < 3600 -> "через ${(_secs / 60).coerceAtLeast(1)} мин"
+                    _secs < 86_400 -> "через ${_secs / 3600} ч"
+                    else -> "через ${_secs / 86_400} д"
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(
+                            GretaColors.warn.copy(alpha = 0.12f),
+                            RoundedCornerShape(10.dp),
+                        )
+                        .border(
+                            1.5.dp,
+                            GretaColors.warn.copy(alpha = 0.85f),
+                            RoundedCornerShape(10.dp),
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("⚠", color = GretaColors.warn, fontSize = 16.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "ВОЗМОЖЕН ПРОБОЙ ${if (_dirUp) "ВВЕРХ" else "ВНИЗ"}",
+                            color = GretaColors.warn,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "уровень ${formatPrice(_nextBrk.triggerLevel)} · $_when · " +
+                                "уверенность ${(_nextBrk.probUp.let { if (_dirUp) it else 1.0 - it } * 100).toInt()}%",
+                            color = GretaColors.textDim,
+                            fontSize = 10.5.sp,
+                        )
+                    }
+                }
             }
         }
 
@@ -202,7 +259,12 @@ private fun MetricCard(
 ) {
     Column(
         modifier
+            // ── ЯНТАРНАЯ РАМКА (10.12.2026) ──────────────────
+            // Заказчик: «карточки в дайджест должны иметь рамку
+            // янтарного цвета как и в дашборде».
             .background(GretaColors.surface, RoundedCornerShape(10.dp))
+            .border(1.dp, GretaColors.warn.copy(alpha = 0.35f),
+                    RoundedCornerShape(10.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(label, color = GretaColors.textDim, fontSize = 10.sp)
@@ -215,6 +277,7 @@ private fun MetricCard(
 private fun SectionCard(title: String, text: String, tint: Color) {
     Column(
         Modifier
+            .border(1.dp, GretaColors.warn.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
             .fillMaxWidth()
             .background(GretaColors.surface, RoundedCornerShape(10.dp))
             .padding(12.dp),
@@ -241,4 +304,11 @@ private fun SectionCard(title: String, text: String, tint: Color) {
             lineHeight = 18.5.sp,
         )
     }
+}
+
+
+/** Формат цены: 47 419.21 */
+private fun formatPrice(v: Double): String {
+    val s = "%,.2f".format(v)
+    return s.replace(",", " ")
 }

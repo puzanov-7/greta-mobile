@@ -272,10 +272,27 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSentiment(
     // ИЛИ с большим количеством новостей.
     // vis — видимый срез точек (уже содержит t/score/news).
     val visPoints = vis.filter { p -> p.news > 0 }
-    // Берём не больше 40 точек, чтобы не «залить» экран.
-    val drawNews = if (visPoints.size <= 40) visPoints
-                   else visPoints.sortedByDescending { it.news }.take(40)
-                       .sortedBy { it.t }
+    // ── ПОКАЗЫВАТЬ И ПОЛОЖИТЕЛЬНЫЕ, И ОТРИЦАТЕЛЬНЫЕ (10.12.2026)
+    // БАГ: брали top-40 по news → у негативных news=195,
+    // у позитивных 8-25 → в топе были ТОЛЬКО красные точки
+    // (+0 / −40 при 63 положительных на сервере).
+    //
+    // ТЕПЕРЬ: делим пополам — до 20 положительных и до 20
+    // отрицательных. Внутри каждой группы — по |score|
+    // (самые сильные новости) и свежести.
+    val drawNews = if (visPoints.size <= 40) {
+        visPoints.sortedBy { it.t }
+    } else {
+        val _pos = visPoints.filter { it.score > 0.02 }
+            .sortedWith(compareByDescending<app.lavina.greta.data.SentimentPoint> { it.score }
+                .thenByDescending { it.t })
+            .take(20)
+        val _neg = visPoints.filter { it.score < -0.02 }
+            .sortedWith(compareBy<app.lavina.greta.data.SentimentPoint> { it.score }
+                .thenByDescending { it.t })
+            .take(20)
+        ( _pos + _neg ).sortedBy { it.t }
+    }
     for (p in drawNews) {
         val x = xOf(p.t)
         val yLine = yOf(p.score)

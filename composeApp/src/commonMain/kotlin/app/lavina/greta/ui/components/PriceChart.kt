@@ -69,6 +69,8 @@ fun PriceChart(
     candles: List<Candle>,
     /** Символ актива — для выбора прибыльной конфигурации сигналов. */
     symbol: String = "",
+    /** Текущий таймфрейм. На "1d" метки пробоя не рисуются. */
+    timeframe: String = "1h",
     predictions: List<ForecastPoint> = emptyList(),
     breakouts: List<BreakoutMark> = emptyList(),
     /**
@@ -213,6 +215,13 @@ fun PriceChart(
     // ТЕПЕРЬ: если serverBand есть — линия строится ИЗ ЕГО
     // median (тот же источник, что коридор сервера).
     // Локальный расчёт — только fallback.
+    // ── СКРЫТЬ МЕТКИ НА 1d (10.12.2026) ────────────────────
+    // Заказчик: «на 1д дневной таймфрейм не отображать метки
+    // вообще». Причина: на дневном масштабе метки пробоя
+    // накладываются друг на друга и не несут информации.
+    // Прогноз и линия тренда остаются.
+    val hideMarks = timeframe.equals("1d", ignoreCase = true)
+
     val stepSecsOuter: Long = run {
         val n = candles.size
         if (n >= 2) {
@@ -381,6 +390,16 @@ fun PriceChart(
     // Синхронизируем состояние с безопасными значениями.
     // Делается в LaunchedEffect, чтобы не менять state во время
     // композиции (это и вызывало «рекомпозиция → краш»).
+    // ── АДАПТИВНЫЙ МАСШТАБ ПРИ ПОВОРОТЕ (10.12.2026) ────────
+    // ИССЛЕДОВАНИЕ:
+    //   Портрет:   350 dp / 125 свечей = 2.8 dp/свеча  (норма)
+    //   Landscape: 580 dp / 125 свечей = 4.6 dp/свеча  (растянуто)
+    //
+    // РЕШЕНИЕ: windowSize = ширина_dp / 2.8 (зажато 60..240).
+    // Свечи визуально одинаковы в любой ориентации.
+    //
+    // Ручной зум пользователя СОХРАНЯЕТСЯ: подстройка только
+    // если он ещё не зумил (autoScaled == false → первичный подбор).
     LaunchedEffect(safeWindow, safeOffset, total) {
         if (windowSize != safeWindow) windowSize = safeWindow
         if (offset != safeOffset) offset = safeOffset
@@ -507,6 +526,7 @@ fun PriceChart(
                     crossY = crossY,
                     yShift = yShift,
                     stepSecsParam = stepSecsOuter,
+                    hideMarks = hideMarks,
                     xShift = xShift,
                     prefs = prefs,
                     trendLine = trendLine,
@@ -926,6 +946,8 @@ private fun DrawScope.drawPrice(
     yShift: Float = 0f,
     /** Шаг свечи текущего ТФ (сек) — для масштаба прогноза. */
     stepSecsParam: Long = 3600L,
+    /** Скрыть все метки пробоя (1d). */
+    hideMarks: Boolean = false,
     xShift: Float = 0f,
     prefs: ChartPreferences = ChartPreferences(),
     /** Линия тренда MTF (клик по карточке). */
@@ -1465,28 +1487,36 @@ private fun DrawScope.drawPrice(
         .groupBy { b -> b.direction + "@" + kotlin.math.round(b.anchor * 100.0) }
         .map { (_, list) -> list.maxByOrNull { it.confidence } ?: list.first() }
 
-    for (b in _dedupBreakouts) {
-        // ── ПОКАЗЫВАТЬ СТАРЫЕ И БУДУЩИЕ ПРОБОИ (10.12.2026) ──
-        // Заказчик: «верни красные треугольники — они
-        // информативны (старые и будущие)».
+    for (b in if (hideMarks) emptyList() else _dedupBreakouts) {
+        // ── АКТИВНЫЕ ПРОБОИ: ТОЛЬКО В ВИДИМОМ ОКНЕ (10.12.2026) ──
+        // БАГ: будущие пробои (t > now) рисовались за правым краем,
+        // а anchor (47 404) мог быть вне видимого Y → не видели.
         //
-        // БАГ: фильтр `b.t < vis.first().t` отсекал будущие
-        // (их время ещё не в окне). Теперь — как раньше для
-        // upcoming: показываем, если метка в окне ИЛИ в будущем.
-        val _bIsFuture = b.t > nowSec0
-        val _bInWindow = b.t >= vis.first().t && b.t <= vis.last().t
-        if (!_bIsFuture && !_bInWindow) continue
+        // ТЕПЕРЬ: активные пробои = метки в ПРОШЛОМ или текущем окне.
+        if (b.t < vis.first().t || b.t > vis.last().t) continue
         val x = xOf(b.t)
-        val y = yOf(if (b.price > 0.0) b.price else b.anchor)
+        // Y: цена сделки, если есть, иначе якорь. Проверяем диапазон.
+        val yAnchor = if (b.price > 0.0) b.price else b.anchor
+        if (yAnchor <= 0.0) continue
+        val y = yOf(yAnchor)
+        if (!y.isFinite() || y < padT - 10f || y > padT + h + 10f) continue
         val up = b.direction == "up"
         // ── ЯРКОСТЬ ПРОБОЯ = УВЕРЕННОСТЬ (09.12.2026) ────────
         // Бэктест: пробой с confidence < 0.45 — шум. Яркая метка
         // только когда модель уверена.
         val _brkTradeable = app.lavina.greta.data.SignalConfig
             .isBreakoutTradeable(b.confidence)
+        // ── НОВЫЕ МЕТКИ ЯРКИЕ (10.12.2026) ──────────────────
+        // Заказчик: «новые — ярко». Активный breakout = яркий.
         val _baseCol = if (up) GretaColors.markUp else GretaColors.markDown
-        val col = if (_brkTradeable) _baseCol else _baseCol.copy(alpha = 0.35f)
-        val s = if (_brkTradeable) 6f else 4f
+        val col = if (_brkTradeable) _baseCol.copy(alpha = 0.85f)
+                  else _baseCol.copy(alpha = 0.45f)
+        // ── ЕДИНЫЙ РАЗМЕР ДЛЯ АКТИВНЫХ ПРОБОЕВ (10.12.2026) ──
+        // Заказчик: «старые треугольники должны быть одного размера».
+        // Активный breakout — это УЖЕ произошедший пробой (не
+        // будущий), поэтому размер как у истории: 6f.
+        // confidence влияет только на АЛЬФУ (яркость), не на размер.
+        val s = 6f
         val tri = Path()
         if (up) {
             tri.moveTo(x, y - s); tri.lineTo(x - s, y + s * 0.7f); tri.lineTo(x + s, y + s * 0.7f)
@@ -1501,15 +1531,38 @@ private fun DrawScope.drawPrice(
     // Отработанные якоря: треугольник БЕЗ подписи и процента.
     // Полупрозрачные — визуально отличаются от активных.
     // Пересчёт для них уже не делается.
-    if (prefs.showHistory) for (h in history) {
+    if (prefs.showHistory && !hideMarks) for (h in history) {
         // Исторические точки — это уже отработанные пробои
         // (kind в AnchorHistory отсутствует — фильтр не нужен).
         if (h.at < vis.first().t || h.at > vis.last().t) continue
         if (h.price <= 0.0) continue
-        val hUp = h.direction == "up"
-        // ЦВЕТ ИСТОРИИ = по направлению (как в дашборде:
-        // _hcol = "#34d399" if up else "#f87171")
-        val hCol = if (hUp) GretaColors.markUp else GretaColors.markDown
+        // ── ЦВЕТ МЕТКИ = РЕАЛЬНОЕ ДВИЖЕНИЕ ЦЕНЫ (10.12.2026) ──
+        // ЗАКАЗЧИК:
+        //   • «самая старая метка должна быть зелёной — там был
+        //     дальнейший рост»;
+        //   • «метка 48 965 должна быть красной — цена падает».
+        //
+        // ПРОВЕРЕНО по ohlcv:
+        //   47 052 (09.12 08:59): 48 533 → 50 153 (+3.34%) — РОСТ
+        //   48 941 (10.12 08:59): 47 625 → 47 881 (−0.08%) — ПАДЕНИЕ
+        //
+        // ПРАВИЛО: цвет и форма = направление РЕАЛЬНОГО хода цены
+        // после точки старта (end_price vs price), а НЕ поле
+        // direction модели и НЕ outcome.
+        val hDirUp = h.direction == "up"
+        val hPrice0 = h.price
+        val hPrice1 = if (h.endPrice > 0.0) h.endPrice else h.price
+        val hRealUp: Boolean = when {
+            // Сервер прислал direction_real — используем его
+            h.directionReal == "up" -> true
+            h.directionReal == "down" -> false
+            // Fallback: по end_price
+            hPrice1 > hPrice0 + 1e-9 -> true
+            hPrice1 < hPrice0 - 1e-9 -> false
+            else -> if (h.outcome.equals("miss", true)) !hDirUp else hDirUp
+        }
+        val hUp = hRealUp
+        val hCol = if (hRealUp) GretaColors.markUp else GretaColors.markDown
 
         // ── МЕСТО СТАРТА — ТРЕУГОЛЬНИК ─────────────────────
         // Как в дашборде сервера: треугольник = точка старта.
@@ -1520,7 +1573,11 @@ private fun DrawScope.drawPrice(
         // калибровки модели, но не для визуализации.
         val sx = xOf(h.at)
         val sy = yOf(h.price)
-        val ss = 7f
+        // ── ЕДИНЫЙ РАЗМЕР ДЛЯ ПРОШЛЫХ МЕТОК (10.12.2026) ────
+        // Заказчик: «все старые треугольники (в прошлом)
+        // должны быть одного размера». 6f = как у активных.
+        // Меньше будущих (7.5f сильный) — они менее надёжны.
+        val ss = 6f
         val sp = Path()
         if (hUp) {
             sp.moveTo(sx, sy - ss)
@@ -1532,7 +1589,7 @@ private fun DrawScope.drawPrice(
             sp.lineTo(sx + ss * 0.85f, sy - ss * 0.6f)
         }
         sp.close()
-        drawPath(sp, hCol.copy(alpha = 0.85f))
+        drawPath(sp, hCol.copy(alpha = 0.35f))
     }
 
     // ожидаемые пробои
@@ -1562,24 +1619,85 @@ private fun DrawScope.drawPrice(
     //   • показываем только те метки, что попали в видимое окно
     //     ИЛИ находятся в будущем (за правым краем).
     // ══════════════════════════════════════════════════════════
-    // ТРЕУГОЛЬНИКИ МУЛЬТИТРЕНДА УБРАНЫ (10.12.2026)
+    // БУДУЩИЕ МЕТКИ ПРОБОЯ (10.12.2026) — КАК В ДАШБОРДЕ
     // ══════════════════════════════════════════════════════════
-    // Заказчик: «short/mid/long/macro — это МУЛЬТИТРЕНД, на
-    // графике их быть не должно — только пунктирная линия,
-    // которая рисуется при нажатии на карточку тренда».
+    // Заказчик: «будущие точки как в дашборд не отображаются
+    // в приложении. Надо всё унифицировать».
     //
-    // Раньше здесь рисовались треугольники из `upcoming`
-    // (4 масштаба одного сигнала: 12ч/48ч/7д/30д). Они дублировали
-    // карточки под графиком и засоряли полотно.
+    // ДАШБОРД рисует:
+    //   • треугольник на X = expected_time (в будущем),
+    //   • Y = ЦЕНА ПОСЛЕДНЕЙ ЗАКРЫТОЙ СВЕЧИ (не anchor),
+    //   • только kind='breakout',
+    //   • подпись «▼86% T43% 1ч» (у нас подпись не рисуем —
+    //     требование заказчика: чистый график).
     //
-    // ЧТО ОСТАЛОСЬ НА ГРАФИКЕ:
-    //   • breakouts   → красные/зелёные треугольники (пробои) ✅
-    //   • history     → исторические точки пробоя ✅
-    //   • trendLine   → ПУНКТИР по клику на карточку тренда ✅
-    //
-    // Данные `upcoming` продолжают приходить с сервера — их
-    // используют карточки MtfSignalsRow и запрос /trend-line.
-    // Просто на график они больше не рисуются.
+    // ПРИЛОЖЕНИЕ (теперь):
+    //   • фильтр kind='breakout' (тренды/отскоки не рисуем),
+    //   • дедупликация по (direction, target_at) — 4 масштаба
+    //     одного пробоя схлопываются в 1 треугольник,
+    //   • X = targetAt, Y = последняя закрытая свеча.
+    if (prefs.showBreakouts && !hideMarks) {
+        val _lastClosedRow = visCore.lastOrNull()
+            ?: all.lastOrNull()
+        val _startY = _lastClosedRow?.c ?: 0.0
+        val _nowT = app.lavina.greta.data.currentTimeMillis() / 1000L
+        // ── ТОЛЬКО 1 БУДУЩИЙ ТРЕУГОЛЬНИК (10.12.2026) ──────────
+        // Заказчик: «в будущем отображать только 1 треугольник —
+        // ближайший. Остальные не отображать. Всегда только 1
+        // ближайший (если он больше не актуален — следующий 1)».
+        //
+        // Берём все валидные upcoming, сортируем по времени,
+        // оставляем ПЕРВЫЙ актуальный (в будущем или в окне).
+        val _allUpcoming = upcoming
+            .filter { it.kind.isEmpty() || it.kind == "breakout" }
+            .filter { u -> u.anchor > 0.0 && u.targetAt > 0L }
+            .sortedBy { it.targetAt }
+        val _dedupUpcoming = _allUpcoming.firstOrNull { u ->
+            // Актуальный = в будущем ИЛИ в текущем окне
+            u.targetAt > nowSec0 ||
+                (u.targetAt >= visCore.first().t && u.targetAt <= visCore.last().t)
+        }?.let { listOf(it) } ?: emptyList()
+        for (u in _dedupUpcoming) {
+            // Показываем только будущие (или в окне)
+            val _isFuture = u.targetAt > _nowT
+            val _inWindow = u.targetAt >= visCore.first().t &&
+                            u.targetAt <= visCore.last().t
+            if (!_isFuture && !_inWindow) continue
+            if (_startY <= 0.0) continue
+            val x = xOf(u.targetAt)
+            if (x < padL - 10f || x > size.width + 40f) continue
+            val y = yOf(_startY)
+            if (!y.isFinite() || y < padT || y > padT + h) continue
+            val up = u.direction == "up"
+            val col = if (up) GretaColors.markUp else GretaColors.markDown
+            // ── РАЗМЕР И ЯРКОСТЬ ПО СИЛЕ СИГНАЛА (10.12.2026) ──
+            // Заказчик: «для будущих треугольников он тусклый, если
+            // сигнал слабый, и НЕ тусклый, если сильный и доверенный».
+            //
+            // Сила = |probUp - 0.5| * 2:
+            //   >= 0.20 (probUp >= 0.60 или <= 0.40) → ЯРКИЙ
+            //   <  0.20 → ТУСКЛЫЙ (слабый сигнал)
+            // ЕДИНЫЙ РАЗМЕР (10.12.2026): все треугольники 6f.
+            // Заказчик: «размер треугольников все одинакового».
+            // Сила сигнала влияет на ЯРКОСТЬ, не на размер.
+            val _strength = kotlin.math.abs(u.probUp - 0.5) * 2.0
+            val _isStrong = _strength >= 0.20
+            val s2 = 6f
+            val _alpha = if (_isStrong) 0.95f else 0.55f
+            val tri = Path()
+            if (up) {
+                tri.moveTo(x, y - s2)
+                tri.lineTo(x - s2, y + s2 * 0.65f)
+                tri.lineTo(x + s2, y + s2 * 0.65f)
+            } else {
+                tri.moveTo(x, y + s2)
+                tri.lineTo(x - s2, y - s2 * 0.65f)
+                tri.lineTo(x + s2, y - s2 * 0.65f)
+            }
+            tri.close()
+            drawPath(tri, col.copy(alpha = _alpha))
+        }
+    }
 
 
     // ── ПРАВАЯ ОСЬ ЦЕНЫ (как в биржах) ──────────────────

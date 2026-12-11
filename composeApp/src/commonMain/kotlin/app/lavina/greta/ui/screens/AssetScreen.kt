@@ -138,7 +138,7 @@ fun AssetScreen(
      * каждые 10 секунд — 90 бесполезных запросов и токенов на
      * каждый реальный пересчёт.
      */
-    suspend fun loadFast() {
+    suspend fun loadFast(force: Boolean = false) {
         // 1) Свежий кэш — мгновенный показ без обращения к серверу.
         val cached = cache.get(symbol)
         if (cached != null) {
@@ -151,7 +151,18 @@ fun AssetScreen(
         // БЕСПЛАТНОЕ обновление из кэша (без списания).
         // Платное api.chart() вызывается только при явных
         // действиях: открытие, смена актива/ТФ, pull-to-refresh.
-        val c = if (tabAccess.market) api.refresh(symbol) else null
+        // force=true (первое открытие / смена ТФ / pull-to-refresh)
+        //   → ПЛАТНЫЙ api.chart(): полные данные (свечи, прогноз,
+        //     пробои, upcoming, history).
+        // force=false (фоновое автообновление)
+        //   → БЕСПЛАТНЫЙ api.refresh(): только из кэша, без списания.
+        val c = if (tabAccess.market)
+            (if (force) api.chart(symbol) else api.refresh(symbol))
+        else null
+        // Если бесплатный refresh промахнулся кэшем — берём платный
+        // chart ТОЛЬКО если данных ещё нет (первая загрузка).
+        val cFinal = c ?: if (chart == null && cached == null)
+            api.chart(symbol) else null
         // Сентимент берём ОБЪЕДИНЁННЫМ запросом /mobile/insight:
         // он отдаёт и график, и кошелёк — согласовано с дайджестом.
         // FALLBACK: если объединённый запрос не вернул сентимент
@@ -168,9 +179,9 @@ fun AssetScreen(
             }
         }
 
-        if (c != null) {
-            chart = c
-            cache.put(symbol, c)
+        if (cFinal != null) {
+            chart = cFinal
+            cache.put(symbol, cFinal)
             offlineAt = null
         } else if (cached == null) {
             // 3) Сети нет и кэша нет — пробуем просроченный кэш.
@@ -190,11 +201,11 @@ fun AssetScreen(
         // вызывался ни разу — в app_usage было 0 записей.
         // Тарифы: график 15, сентимент 30 (×2), дайджест 90 (×3).
         runCatching {
-            if (c != null) telemetry?.usage("chart", 15, 1)
+            if (cFinal != null) telemetry?.usage("chart", 15, 1)
             if (s != null) telemetry?.usage("sentiment", 30, 1)
         }
 
-        if (c == null && s == null && cached == null) {
+        if (cFinal == null && s == null && cached == null) {
             error = "Нет связи с сервером"
         } else {
             error = null
@@ -257,7 +268,8 @@ fun AssetScreen(
 
     /** Полная загрузка при открытии экрана. */
     suspend fun loadAll() {
-        loadFast()
+        // Первая загрузка = платный chart (полные данные)
+        loadFast(force = true)
         loadDigest()
     }
 
@@ -530,7 +542,7 @@ fun AssetScreen(
                     else SentimentTab(sentiment, localNews = localNews)
                     "digest" -> if (!tabAccess.digest)
                         LockedTab("Дайджест") { onOpenTokens() }
-                    else DigestTab(digest)
+                    else DigestTab(digest, chart?.upcoming ?: emptyList())
                     "models" -> app.lavina.greta.ui.screens.SingularityScreen(
                         api = api!!,
                         symbol = symbol,
@@ -642,37 +654,57 @@ private fun MarketTab(
             .onSizeChanged { size ->
                 isLandscape = size.width > size.height
             }
-            .onSizeChanged { size ->
-                isLandscape = size.width > size.height
-            }
     ) {
-        // ── ШАПКА: живая цена + изменение 24ч + min/max ────
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Text(fmt(displayPrice),
-                color = GretaColors.text,
-                fontSize = if (isLandscape) 18.sp else 24.sp,
-                fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "${if (chg >= 0) "+" else ""}${fmt("%.2f", chg)}%",
-                color = chgColor,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.weight(1f))
-            if (live != null) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Row {
-                        Text("H ${fmt(live.high24)}", color = GretaColors.textDim, fontSize = 9.5.sp)
-                        Spacer(Modifier.width(6.dp))
-                        Text("L ${fmt(live.low24)}", color = GretaColors.textDim, fontSize = 9.5.sp)
+        // ── ШАПКА ─────────────────────────────────────────────
+        // В LANDSCAPE: минимальная высота, всё в одной строке.
+        if (isLandscape) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(fmt(displayPrice),
+                    color = GretaColors.text, fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "${if (chg >= 0) "+" else ""}${fmt("%.2f", chg)}%",
+                    color = chgColor, fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.weight(1f))
+                if (live != null) {
+                    Text("H ${fmt(live.high24)}  L ${fmt(live.low24)}",
+                        color = GretaColors.textDim, fontSize = 8.5.sp)
+                }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(fmt(displayPrice),
+                    color = GretaColors.text,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "${if (chg >= 0) "+" else ""}${fmt("%.2f", chg)}%",
+                    color = chgColor,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.weight(1f))
+                if (live != null) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Row {
+                            Text("H ${fmt(live.high24)}", color = GretaColors.textDim, fontSize = 9.5.sp)
+                            Spacer(Modifier.width(6.dp))
+                            Text("L ${fmt(live.low24)}", color = GretaColors.textDim, fontSize = 9.5.sp)
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text("Объём ${fmtVol(live.volume24)}",
+                            color = GretaColors.textDim, fontSize = 9.5.sp)
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text("Объём ${fmtVol(live.volume24)}",
-                        color = GretaColors.textDim, fontSize = 9.5.sp)
                 }
             }
         }
@@ -688,7 +720,7 @@ private fun MarketTab(
                 Box(
                     Modifier
                         .weight(1f)
-                        .height(if (isLandscape) 22.dp else 26.dp)
+                        .height(if (isLandscape) 18.dp else 26.dp)
                         .background(
                             if (on) GretaColors.accent.copy(alpha = 0.18f) else Color.Transparent,
                             RoundedCornerShape(6.dp),
@@ -699,7 +731,7 @@ private fun MarketTab(
                     Text(
                         tf,
                         color = if (on) GretaColors.accent else GretaColors.textDim,
-                        fontSize = 11.sp,
+                        fontSize = if (isLandscape) 9.5.sp else 11.sp,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                     )
                 }
@@ -714,6 +746,7 @@ private fun MarketTab(
         PriceChart(
             candles = candlesForChart,
             symbol = symbol,
+            timeframe = timeframe,
             closedCandles = closedCandles,
             predictions = c?.predictions ?: emptyList(),
             breakouts = c?.breakouts ?: emptyList(),
@@ -912,14 +945,18 @@ private fun SentimentTab(
 //  ВКЛАДКА «ДАЙДЖЕСТ» — интерактивный журнал
 // ─────────────────────────────────────────────────────────────────
 @Composable
-private fun DigestTab(d: DigestResponse?) {
+private fun DigestTab(
+    d: DigestResponse?,
+    upcoming: List<app.lavina.greta.data.UpcomingBreakout> = emptyList(),
+) {
     if (d == null) {
         CenteredHint("Дайджест недоступен")
         return
     }
     // ТЕКСТ дайджеста — тот же разбор «почему цена движется так»,
     // что на сайте. Обновляется каждые 15 минут.
-    DigestText(d = d, modifier = Modifier.fillMaxSize())
+    // upcoming — для жёлтого предупреждения о пробое (10.12.2026).
+    DigestText(d = d, modifier = Modifier.fillMaxSize(), upcoming = upcoming)
 }
 
 // ─────────────────────────────────────────────────────────────────

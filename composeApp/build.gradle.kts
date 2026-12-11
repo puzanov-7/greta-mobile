@@ -93,8 +93,8 @@ android {
         applicationId = "app.lavina.greta"
         minSdk = 24
         targetSdk = 35
-        versionCode = 41
-        versionName = "3.19.2"
+        versionCode = 42
+        versionName = "3.19.3"
     }
 
     compileOptions {

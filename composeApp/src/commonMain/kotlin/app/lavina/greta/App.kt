@@ -89,6 +89,7 @@ fun App(
     var ready by remember { mutableStateOf(false) }
     // ── Диалог покупки токенов (условия + невозврат) ────────
     var showBuyDialog by remember { mutableStateOf(false) }
+    var showOferta by remember { mutableStateOf(false) }
     // ── АВТООБНОВЛЕНИЕ ──────────────────────────────────────
     // При старте спрашиваем /api/mobile/version. Если вышла
     // сборка новее текущей — показываем диалог с кнопкой
@@ -119,6 +120,22 @@ fun App(
         }
     }
 
+    // ── WEBSOCKET PUSH (10.12.2026) ────────────────────────
+    // БАГ: PushClient импортирован, но НЕ запускался.
+    //   → админка: «Push: онлайн 0, подписок 0»
+    //   → уведомления о пробоях не приходили.
+    //
+    // Запускаем после успешного guest(), когда есть токен.
+    val pushClient = remember {
+        app.lavina.greta.data.PushClient(
+            baseUrl = "https://gsign.duckdns.org",
+            scope = scope,
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose { pushClient.stop() }
+    }
+
     LaunchedEffect(Unit) {
         val g = api.guest(deviceHash, deviceModel)
         if (g != null && g.ok && g.token.isNotEmpty()) {
@@ -128,6 +145,14 @@ fun App(
             guestName = g.guestName
             guestNumber = g.guestNumber
             ready = true
+            // Подписываемся на оба актива — push живёт всё время.
+            runCatching {
+                pushClient.start(
+                    token = g.token,
+                    symbols = listOf("BTCUSDT", "XAUUSDT"),
+                )
+                app.lavina.greta.data.GretaLog.info("push: запущен (WS)")
+            }
             telemetry.startSession(
                 platform = "android",
                 deviceModel = deviceModel,
@@ -175,6 +200,12 @@ fun App(
     // ── ДИАЛОГ ПОКУПКИ ТОКЕНОВ ──────────────────────────────
     // ── ЭКРАН ПОКУПКИ ТОКЕНОВ (10.12.2026) ──────────────────
     if (showBuyDialog) {
+        if (showOferta) {
+            app.lavina.greta.ui.screens.OfertaScreen(
+                onBack = { showOferta = false },
+            )
+            return
+        }
         app.lavina.greta.ui.screens.BuyTokensScreen(
             api = api,
             deviceHash = deviceHash,
@@ -185,6 +216,7 @@ fun App(
                 scope.launch { api.wallet()?.let { wallet = it; TokenGate.update(it.balance) } }
             },
             onBack = { showBuyDialog = false },
+            onOpenOferta = { showOferta = true },
         )
         return
     }

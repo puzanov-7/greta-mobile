@@ -43,6 +43,7 @@ fun BuyTokensScreen(
     balance: Long,
     onBalance: (Long) -> Unit,
     onBack: () -> Unit,
+    onOpenOferta: () -> Unit = {},
 ) {
     var packages by remember { mutableStateOf<List<TokenPackage>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -212,13 +213,39 @@ fun BuyTokensScreen(
             )
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
+
+        // ── ПУБЛИЧНАЯ ОФЕРТА (10.12.2026) ─────────────────────
+        // Заказчик: «оферту необходимо интегрировать в приложение
+        // в раздел токены». Юридически: ссылка на оферту
+        // обязательна при приёме платежей (54-ФЗ, 152-ФЗ, ЗоЗПП).
+        //
+        // ВАЖНО: текст ниже ЗАМЕНЯЕТ прежнее утверждение
+        // «возврат не предусмотрен» — оно противоречило оферте
+        // (там возврат описан до момента использования токенов).
         Text(
-            "Токены — внутренняя единица расчётов приложения. " +
-                "Оплата означает согласие с условиями использования. " +
-                "Возврат не предусмотрен (ст. 26.1 ЗоЗПП).",
+            "Токены — внутренняя условная единица для доступа к " +
+                "аналитическим функциям. Не являются денежными " +
+                "средствами или финансовым инструментом.",
             fontSize = 10.sp, color = GretaColors.textDim, lineHeight = 14.sp,
         )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Оплачивая пакет, вы принимаете условия публичной оферты.",
+            fontSize = 10.sp, color = GretaColors.textDim, lineHeight = 14.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        TextButton(
+            onClick = onOpenOferta,
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+        ) {
+            Text(
+                "Публичная оферта ›",
+                color = GretaColors.accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 
