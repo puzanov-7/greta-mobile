@@ -428,3 +428,50 @@ data class ConfirmRequest(
     @SerialName("receipt_no") val receiptNo: String,
     @SerialName("fiscal_data") val fiscalData: String = "",
 )
+
+/** Запрос подтверждения покупки RuStore (11.12.2026). */
+@Serializable
+data class RuStorePurchaseRequest(
+    @SerialName("purchase_id") val purchaseId: String,
+    @SerialName("product_id") val productId: String,
+    @SerialName("order_id") val orderId: String = "",
+)
+
+/** Ответ подтверждения покупки RuStore. */
+@Serializable
+data class RuStorePurchaseResponse(
+    val ok: Boolean = false,
+    val balance: Long = 0,
+    val tokens: Long = 0,
+    val error: String = "",
+)
+
+// ── ПРОМОКОДЫ (12.12.2026) ─────────────────────────────────
+// Универсальный мост между каналами продаж (ВК, ОК, сайт) и
+// приложением. Пользователь платит где угодно → получает код →
+// вводит в приложении → токены начисляются.
+
+/** Запрос на погашение промокода. */
+@Serializable
+data class PromoRedeemRequest(
+    val code: String,
+)
+
+/** Результат погашения промокода. */
+@Serializable
+data class PromoRedeemResponse(
+    val ok: Boolean = false,
+    val tokens: Long = 0,
+    val balance: Long = 0,
+    val error: String = "",
+    @SerialName("already_used") val alreadyUsed: Boolean = false,
+)
+
+/** Проверка промокода без погашения. */
+@Serializable
+data class PromoCheckResponse(
+    val ok: Boolean = false,
+    val tokens: Long = 0,
+    @SerialName("package_id") val packageId: String = "",
+    val error: String = "",
+)

@@ -79,9 +79,24 @@ fun DigestText(
         // ── 1b. ПРЕДУПРЕЖДЕНИЕ О ПРОБОЕ (10.12.2026) ────────
         // Заказчик: «предупреждение о пробое выделить жёлтым».
         // Берём ближайший будущий пробой (kind=breakout).
+        // ── ФИКС 15.12.2026: «ПРОБОЙ ЧЕРЕЗ 2 Д» — СЛИШКОМ ДАЛЕКО ──
+        // ЗАКАЗЧИК: «Дайджест - пробой через 2д что это значит?»
+        //
+        // БЫЛО: брали upcoming (активные якоря MTF) без фильтра по времени
+        //       → long-якорь (horizon 72ч) → «через 2 д», уверенность 23%.
+        //
+        // ДАШБОРД-ОРКЕСТРАТОР (forecast.py:2986) такие не показывает:
+        //       DISPLAY_MAX_HOURS = 6.0 → show=False, reason="too_far"
+        //
+        // СТАЛО: как в дашборде — показываем ТОЛЬКО если до пробоя ≤ 6 ч.
+        val _nowSB = app.lavina.greta.data.currentTimeMillis() / 1000L
         val _nextBrk = upcoming
             .filter { u -> u.kind.isEmpty() || u.kind == "breakout" }
             .filter { u -> u.anchor > 0.0 && u.targetAt > 0L }
+            .filter { u ->
+                val _secsB = u.targetAt - _nowSB
+                _secsB in 0..(6 * 3600L)   // ≤ 6 часов (как DISPLAY_MAX_HOURS)
+            }
             .minByOrNull { it.targetAt }
         if (_nextBrk != null) {
             item {

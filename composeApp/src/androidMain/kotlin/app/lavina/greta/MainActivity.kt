@@ -50,6 +50,9 @@ class MainActivity : ComponentActivity() {
             window.statusBarColor = Color.TRANSPARENT
         }
 
+        // Для In-App Review API нужна ссылка на Activity (11.12.2026)
+        app.lavina.greta.data.setCurrentActivity(this)
+
         val api = GretaApi()
         val hash = deviceHash()
         val model = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"

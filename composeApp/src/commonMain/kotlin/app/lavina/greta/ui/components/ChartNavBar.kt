@@ -85,6 +85,35 @@ fun ChartNavBar(
     /** Компактный режим (landscape) — кнопки ниже. */
     compact: Boolean = false,
 ) {
+    // ── LANDSCAPE: ОДИН РЯД (11.12.2026) ──────────────────
+    // Заказчик: «кнопки меньше в один ряд в самом низу».
+    // 8 кнопок + сброс, высота 22dp, отступы минимальные.
+    if (compact) {
+        Row(
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NavBtn("◀", "сдвиг влево", onPanLeft, Modifier.weight(1f), compact = true)
+            NavBtn("▶", "сдвиг вправо", onPanRight, Modifier.weight(1f), compact = true)
+            NavBtn("▲", "сдвиг вверх", onPanUp, Modifier.weight(1f), compact = true)
+            NavBtn("▼", "сдвиг вниз", onPanDown, Modifier.weight(1f), compact = true)
+            NavBtn("⊖", "зум −", onZoomOut, Modifier.weight(1f), compact = true)
+            NavBtn("⊕", "зум +", onZoomIn, Modifier.weight(1f), compact = true)
+            NavBtn("⇕", "масштаб Y", {
+                // Циклическое переключение 1.0 → 1.5 → 2.5 → 1.0
+                onScaleYOut()
+            }, Modifier.weight(1f), compact = true)
+            NavBtn("⌂", "сброс", {
+                onReset()
+                onResetGrid()
+            }, Modifier.weight(1f), compact = true)
+        }
+        return
+    }
+
     Column(
         modifier
             .fillMaxWidth()
@@ -170,7 +199,7 @@ private fun NavBtn(
         modifier
             .height(
                 when {
-                    compact -> if (big) 30.dp else 26.dp
+                    compact -> 22.dp
                     big -> 40.dp
                     else -> 36.dp
                 }

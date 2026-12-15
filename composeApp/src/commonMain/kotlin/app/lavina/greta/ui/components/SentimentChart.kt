@@ -280,18 +280,26 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSentiment(
     // ТЕПЕРЬ: делим пополам — до 20 положительных и до 20
     // отрицательных. Внутри каждой группы — по |score|
     // (самые сильные новости) и свежести.
-    val drawNews = if (visPoints.size <= 40) {
+    // ── ПОКАЗЫВАТЬ ВСЕ ТОЧКИ (12.12.2026) ─────────────────────────
+    // ЗАКАЗЧИК: «мало точек проверенных новостей».
+    //
+    // БЫЛО: лимит 40 (20 положительных + 20 отрицательных).
+    //   При 490 точках на графике было видно только 40.
+    //
+    // СТАЛО: до 150 точек. Если больше — взвешенная прорежка:
+    //   сохраняем самые сильные сигналы (|score|) + равномерно
+    //   распределённые по времени, чтобы график не был пустым.
+    val drawNews = if (visPoints.size <= 150) {
         visPoints.sortedBy { it.t }
     } else {
-        val _pos = visPoints.filter { it.score > 0.02 }
-            .sortedWith(compareByDescending<app.lavina.greta.data.SentimentPoint> { it.score }
-                .thenByDescending { it.t })
+        // Прорежка: берём каждый N-й по времени (сохраняет равномерность),
+        // плюс самые сильные по |score|.
+        val step = kotlin.math.ceil(visPoints.size / 130.0).toInt().coerceAtLeast(1)
+        val even = visPoints.filterIndexed { i, _ -> i % step == 0 }
+        val strongest = visPoints
+            .sortedByDescending { kotlin.math.abs(it.score) }
             .take(20)
-        val _neg = visPoints.filter { it.score < -0.02 }
-            .sortedWith(compareBy<app.lavina.greta.data.SentimentPoint> { it.score }
-                .thenByDescending { it.t })
-            .take(20)
-        ( _pos + _neg ).sortedBy { it.t }
+        (even + strongest).distinctBy { it.t }.sortedBy { it.t }.take(150)
     }
     for (p in drawNews) {
         val x = xOf(p.t)
@@ -310,11 +318,14 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSentiment(
         //   < −0.02 → ниже линии (вниз, «плохая новость»)
         //   нейтрально → чуть выше
         // Величина 10-14 px — точки не сливаются с линией.
-        val sz = (2.8f + (p.news.coerceIn(1, 200) / 200f) * 5.2f)
+        // ── РАЗМЕР = ВЕС (12.12.2026) ────────────────────────
+        // news: 1..300+ → радиус 3..11 px (пропорционально).
+        // Как в дашборде: больше новостей = крупнее точка.
+        val sz = (3.0f + (p.news.coerceIn(1, 300) / 300f) * 8.0f)
         val offsetPx = when {
-            p.score > 0.02 -> -(sz + 9f)   // вверх (Y растёт вниз)
-            p.score < -0.02 -> (sz + 9f)   // вниз
-            else -> -(sz + 6f)
+            p.score > 0.02 -> -(sz + 8f)   // вверх (Y растёт вниз)
+            p.score < -0.02 -> (sz + 8f)   // вниз
+            else -> -(sz + 5f)
         }
         val y = yLine + offsetPx
 

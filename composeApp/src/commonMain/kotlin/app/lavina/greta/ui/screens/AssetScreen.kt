@@ -192,7 +192,15 @@ fun AssetScreen(
             }
         }
 
-        if (s != null) sentiment = s
+        // ── ФИКС 15.12.2026: НЕ ЗАМЕНЯТЬ СТАРЫЕ ДАННЫЕ ПУСТЫМИ ──
+        // ЗАКАЗЧИК: «при пересчёте график сентимента не должен
+        // оставаться пустым — старые данные отображаются всегда,
+        // и перерисовывается только когда новые данные появятся».
+        // БЫЛО: if (s != null) sentiment = s → если сервер вернул
+        // ответ с пустым points (пересчёт) → SentimentChart рисовал
+        // «Нет данных сентимента».
+        // СТАЛО: обновляем ТОЛЬКО когда пришли НЕПУСТЫЕ новые точки.
+        if (s != null && s.points.isNotEmpty()) sentiment = s
 
         // ── ОТЧЁТ О РАСХОДЕ ТОКЕНОВ ─────────────────────────
         // Сервер списывает токены на своих эндпоинтах, но для
@@ -423,36 +431,47 @@ fun AssetScreen(
                 isLandscape = size.width > size.height
             }
     ) {
-        // ── шапка ──
+        // ── шапка ──────────────────────────────────────────────
+        // LANDSCAPE: кнопка «назад» 28dp, без WatermarkBadge,
+        // без LiveDot — максимум места графику.
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .padding(horizontal = if (isLandscape) 4.dp else 6.dp,
+                         vertical = if (isLandscape) 1.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(
+                onClick = onBack,
+                modifier = if (isLandscape) Modifier.size(32.dp) else Modifier,
+            ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Назад", tint = GretaColors.text)
+                    contentDescription = "Назад", tint = GretaColors.text,
+                    modifier = if (isLandscape) Modifier.size(18.dp) else Modifier)
             }
             Text(symbol,
                 color = GretaColors.text,
-                fontSize = 17.sp,
+                fontSize = if (isLandscape) 13.sp else 17.sp,
                 fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(6.dp))
-            WatermarkBadge()
+            if (!isLandscape) {
+                Spacer(Modifier.width(6.dp))
+                WatermarkBadge()
+            }
             Spacer(Modifier.weight(1f))
-            // индикатор автообновления
-            LiveDot()
-            IconButton(onClick = { scope.launch { loadAll() } }) {
+            if (!isLandscape) LiveDot()
+            IconButton(
+                onClick = { scope.launch { loadAll() } },
+                modifier = if (isLandscape) Modifier.size(32.dp) else Modifier,
+            ) {
                 Icon(Icons.Filled.Refresh,
                     contentDescription = "Обновить",
                     tint = GretaColors.accent,
-                    modifier = Modifier.size(19.dp))
+                    modifier = Modifier.size(if (isLandscape) 16.dp else 19.dp))
             }
         }
 
-        // ── вкладки ──
-        Row(
+        // ── вкладки (в LANDSCAPE скрыты — место графику) ──
+        if (!isLandscape) Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -817,7 +836,7 @@ private fun MarketTab(
 
         // Пометка «данные из кэша» — честность важнее красоты:
         // пользователь должен знать, что видит не live.
-        if (isStale) {
+        if (isStale && !isLandscape) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -837,7 +856,7 @@ private fun MarketTab(
         // Теперь по умолчанию СВЁРНУТЫ; по нажатию показываются
         // три панели фиксированной высоты (по 56dp), график цены
         // при этом не сжимается до нуля.
-        c?.indicators?.let { ind ->
+        if (!isLandscape) c?.indicators?.let { ind ->
             var showInd by rememberSaveable { mutableStateOf(false) }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
@@ -853,17 +872,41 @@ private fun MarketTab(
                 Text("Объём · MACD · RSI", color = GretaColors.textDim, fontSize = 9.sp)
             }
             if (showInd) {
-                IndicatorsChart(
-                    ind = ind,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(168.dp),
-                )
+                // ── АВТОМАСШТАБ ИНДИКАТОРОВ (11.12.2026) ──────
+                // ЗАКАЗЧИК: «если их показать, то они накладываются
+                // на весь экран».
+                //
+                // БАГ: height(168.dp) — фиксированная. В сумме
+                // с графиком цены (weight 1f) превышала высоту
+                // контейнера → индикаторы вылезали за экран.
+                //
+                // РЕШЕНИЕ: высота = 28% от доступной высоты,
+                // но не более 140dp. График цены при этом
+                // сохраняет минимум 60% экрана.
+                //
+                // ВАЖНО (12.12.2026): используем BoxWithConstraints
+                // вместо LocalConfiguration. LocalConfiguration —
+                // Android-only API, в commonMain его нет → падает
+                // desktop-сборка. BoxWithConstraints — multiplatform.
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val maxH = this.maxHeight
+                    val indHeight = (maxH * 0.28f)
+                        .coerceAtMost(140.dp)
+                        .coerceAtLeast(80.dp)
+                    IndicatorsChart(
+                        ind = ind,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(indHeight),
+                    )
+                }
             }
         }
 
-        // Легенда
-        Row(
+        // Легенда (в LANDSCAPE скрыта — подписи есть на графике)
+        if (!isLandscape) Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {

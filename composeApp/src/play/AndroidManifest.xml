@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PLAY EDITION — для Google Play / RuStore / AppGallery / Galaxy Store.
+
+  ОТЛИЧИЯ от direct:
+  • НЕТ REQUEST_INSTALL_PACKAGES — Google Play ЗАПРЕЩАЕТ
+    (разрешение только для магазинов приложений).
+  • НЕТ ACTION_INSTALL_PACKAGE — автообновление недоступно.
+  • Обновление — через магазин (Google Play In-App Updates).
+
+  ВАЖНО: этот манифест МЁРЖИТСЯ с main-манифестом через
+  tools:node="remove" — удаляя проблемные элементы.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Убираем REQUEST_INSTALL_PACKAGES -->
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+        tools:node="remove" />
+
+    <application
+        android:name=".GretaApp"
+        android:label="ГРЭТА"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Greta"
+        android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:usesCleartextTraffic="false"
+        android:hardwareAccelerated="true"
+        tools:replace="android:allowBackup">
+
+        <!-- Убираем FileProvider — он нужен только для установки APK -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true"
+            tools:node="remove">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+    </application>
+</manifest>

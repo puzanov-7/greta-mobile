@@ -1,5 +1,8 @@
 package app.lavina.greta.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -41,10 +44,20 @@ fun SingularityScreen(
     modifier: Modifier = Modifier,
 ) {
     var allModels by remember { mutableStateOf<List<ArenaModel>>(emptyList()) }
-    // Фильтр по активу
-    val models = remember(allModels, symbol) {
-        if (symbol.isNullOrBlank()) allModels
-        else allModels.filter { it.symbol.equals(symbol, ignoreCase = true) }
+    // ── ФИКС 15.12.2026: ТОЛЬКО ГЛОБАЛЬНО ВЫБРАННЫЙ АКТИВ ─────
+    // ЗАКАЗЧИК: «вкладка модели - отображать модели токо для
+    // выбранного актива (глобальный выбор при входе в приложение
+    // (главная) убери кнопки выбора актива в разделе карта здоровья
+    // (это не логично так как актив уже выбран гобально)»
+    //
+    // БЫЛО: внутренний переключатель BTC/XAU (AssetSelectorSidebar /
+    // AssetSelectorChips) — дублирует глобальный выбор.
+    // СТАЛО: activeSymbol = symbol (глобальный выбор из AssetScreen),
+    // переключатель удалён.
+    val activeSymbol = symbol?.takeIf { it.isNotBlank() } ?: "BTCUSDT"
+    // Фильтр по выбранному активу
+    val models = remember(allModels, activeSymbol) {
+        allModels.filter { it.symbol.equals(activeSymbol, ignoreCase = true) }
     }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -87,7 +100,18 @@ fun SingularityScreen(
             )
         }
 
-        when {
+        // ── КОНТЕНТ: СТАТИЧНЫЙ БЛОК АКТИВОВ + КАРТОЧКИ ────────
+        // ЗАКАЗЧИК: «карта здоровья должна отображать модели
+        // в зависимости от выбранного актива В ЛЕВОМ СТАТИЧНОМ
+        // БЛОКЕ (как меняется график цен при переключении)».
+        //
+        // Слева — вертикальный список активов (не прокручивается),
+        // справа — карточки моделей выбранного актива.
+        // В узком экране (портрет) список становится горизонтальным.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    when {
             loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Text("Загрузка…", color = GretaColors.textDim, fontSize = 12.sp)
             }
@@ -148,7 +172,7 @@ fun SingularityScreen(
                     ) {
                         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(cols) }) {
                             Text(
-                                "6 моделей · параметры выбранного актива",
+                                "${models.size} моделей · ${activeSymbol.removeSuffix("USDT")}",
                                 color = GretaColors.textDim,
                                 fontSize = (9 * scale).sp,
                                 modifier = Modifier.padding(horizontal = 2.dp),
@@ -166,8 +190,11 @@ fun SingularityScreen(
                     }
                 }
             }
-        }
-    }
+                    }  // when
+                }  // Column (content)
+            }  // Row
+        }  // BoxWithConstraints
+    }  // Column (root)
 }
 
 /**
@@ -318,6 +345,126 @@ private fun MultiAssetModelCard(
                     color = GretaColors.textDim,
                     fontSize = 8.5.sp,
                     lineHeight = 11.sp,
+                )
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  СТАТИЧНЫЙ БЛОК ВЫБОРА АКТИВА (12.12.2026)
+// ═══════════════════════════════════════════════════════════════
+//
+// ЗАКАЗЧИК: «как меняется график цен при переключении» —
+// тот же паттерн: слева список активов, справа контент.
+// Блок не прокручивается вместе с карточками.
+
+/** Вертикальный список активов слева (широкий экран). */
+@Composable
+private fun AssetSelectorSidebar(
+    items: List<Pair<String, String>>,
+    active: String,
+    countOf: (String) -> Int,
+    loading: Boolean,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .background(GretaColors.surface)
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+    ) {
+        Text(
+            "АКТИВ",
+            color = GretaColors.textDim,
+            fontSize = 8.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+        )
+        items.forEach { (sym, label) ->
+            val selected = active == sym
+            val n = countOf(sym)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp, horizontal = 3.dp)
+                    .background(
+                        if (selected) GretaColors.accent.copy(alpha = 0.16f)
+                        else GretaColors.surfaceAlt,
+                        RoundedCornerShape(8.dp),
+                    )
+                    .border(
+                        if (selected) 1.5.dp else 1.dp,
+                        if (selected) GretaColors.accent else GretaColors.border,
+                        RoundedCornerShape(8.dp),
+                    )
+                    .clickable { onSelect(sym) }
+                    .padding(vertical = 9.dp, horizontal = 6.dp),
+            ) {
+                Text(
+                    label,
+                    color = if (selected) GretaColors.accent else GretaColors.text,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                )
+                Text(
+                    when {
+                        loading && n == 0 -> "…"
+                        n > 0 -> "$n моделей"
+                        else -> "нет"
+                    },
+                    color = GretaColors.textDim,
+                    fontSize = 8.5.sp,
+                )
+            }
+        }
+    }
+}
+
+/** Горизонтальные чипы (узкий экран / портрет). */
+@Composable
+private fun AssetSelectorChips(
+    items: List<Pair<String, String>>,
+    active: String,
+    countOf: (String) -> Int,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items.forEach { (sym, label) ->
+            val selected = active == sym
+            val n = countOf(sym)
+            Row(
+                Modifier
+                    .weight(1f)
+                    .background(
+                        if (selected) GretaColors.accent.copy(alpha = 0.16f)
+                        else GretaColors.surfaceAlt,
+                        RoundedCornerShape(8.dp),
+                    )
+                    .border(
+                        if (selected) 1.5.dp else 1.dp,
+                        if (selected) GretaColors.accent else GretaColors.border,
+                        RoundedCornerShape(8.dp),
+                    )
+                    .clickable { onSelect(sym) }
+                    .padding(vertical = 7.dp, horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    label,
+                    color = if (selected) GretaColors.accent else GretaColors.text,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                )
+                Text(
+                    if (n > 0) "$n" else "—",
+                    color = GretaColors.textDim,
+                    fontSize = 9.sp,
                 )
             }
         }

@@ -50,7 +50,13 @@ fun BuyTokensScreen(
     var selected by remember { mutableStateOf<TokenPackage?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    // ── ПЛАТЕЖИ (11.12.2026) ──────────────────────────────
+    // RuStore Billing (direct-flavor) — аналог Play Billing для РФ.
+    // Play-flavor → Noop (покупки отключены).
+    val payments = remember { app.lavina.greta.payments.PaymentGatewayFactory.create() }
     var payUnavailable by remember { mutableStateOf(false) }
+    var payError by remember { mutableStateOf<String?>(null) }
+    var paySuccess by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -150,15 +156,51 @@ fun BuyTokensScreen(
         val canBuy = selected != null && !busy
         Button(
             onClick = {
-                // ── ПЛАТЁЖНАЯ СИСТЕМА ОТКЛЮЧЕНА (10.12.2026) ──
-                // ЗАКАЗЧИК: «отключить начисление таким способом.
-                // Выводить красную табличку: "Платёжная система
-                // временно недоступна, скоро всё будет работать"».
-                //
-                // Настоящая платёжка (Ozon/Robokassa) ещё не
-                // подключена. Начисление токенов за «оплату»
-                // без реальных денег — ЗАПРЕЩЕНО.
-                payUnavailable = true
+                val pkg = selected ?: return@Button
+                payUnavailable = false
+                payError = null
+                paySuccess = null
+                busy = true
+                scope.launch {
+                    // ── RUSTORE BILLING (11.12.2026) ──────────
+                    // 1. Открываем окно оплаты RuStore
+                    // 2. Получаем purchase_id
+                    // 3. Отправляем на сервер для проверки
+                    // 4. Сервер проверяет через RuStore OpenAPI
+                    // 5. Начисляет токены
+                    // 6. Подтверждаем покупку (acknowledge)
+                    val result = payments.purchase(
+                        productId = "tokens_${pkg.tokens}",
+                        activity = app.lavina.greta.data.getCurrentActivity(),
+                    )
+                    busy = false
+                    when (result) {
+                        is app.lavina.greta.payments.PurchaseResult.Success -> {
+                            val ok = api?.confirmRuStorePurchase(
+                                purchaseId = result.purchaseId,
+                                productId = result.productId,
+                                orderId = result.serverToken,
+                            )
+                            if (ok != null && ok.ok) {
+                                paySuccess = "Оплачено: +${result.tokens} токенов"
+                                onBalance(ok.balance)
+                                payments.acknowledge(result.purchaseId,
+                                    app.lavina.greta.data.getCurrentActivity())
+                            } else {
+                                payError = ok?.error ?: "Сервер не подтвердил покупку"
+                            }
+                        }
+                        is app.lavina.greta.payments.PurchaseResult.Cancelled -> {
+                            // Молча — пользователь передумал
+                        }
+                        is app.lavina.greta.payments.PurchaseResult.Error -> {
+                            payError = result.message
+                        }
+                        app.lavina.greta.payments.PurchaseResult.Unavailable -> {
+                            payUnavailable = true
+                        }
+                    }
+                }
             },
             enabled = canBuy,
             modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -177,6 +219,48 @@ fun BuyTokensScreen(
                     "Оплатить",
                     fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     color = if (canBuy) GretaColors.bg else GretaColors.textDim,
+                )
+            }
+        }
+
+        // ── УСПЕХ ────────────────────────────────────────────
+        paySuccess?.let { msg ->
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(GretaColors.ok.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                    .border(1.5.dp, GretaColors.ok, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    msg,
+                    color = GretaColors.ok,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        // ── ОШИБКА ───────────────────────────────────────────
+        payError?.let { msg ->
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(GretaColors.err.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                    .border(1.5.dp, GretaColors.err, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    msg,
+                    color = GretaColors.err,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

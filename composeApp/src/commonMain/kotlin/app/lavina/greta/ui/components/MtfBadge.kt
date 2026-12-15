@@ -87,20 +87,20 @@ fun MtfSignalsRow(
         ) {
             Text(
                 app.lavina.greta.i18n.L.t("trend.section").uppercase(),
-                color = GretaColors.textDim, fontSize = 6.5.sp,
-                letterSpacing = 1.sp, fontWeight = FontWeight.Bold,
+                color = GretaColors.textDim, fontSize = 10.sp,
+                letterSpacing = 0.6.sp, fontWeight = FontWeight.Bold,
             )
             if (selectedScale != null) {
                 val st = mtfStyle(selectedScale, "")
                 Text(
                     "● " + app.lavina.greta.i18n.L.t("trend.active"),
-                    color = st.color, fontSize = 6.5.sp,
+                    color = st.color, fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
         }
-        Spacer(Modifier.height(0.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Spacer(Modifier.height(2.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             signals.take(4).forEach { s ->
                 val st = mtfStyle(s.scale, s.kind)
                 val up = s.direction == "up"
@@ -144,31 +144,31 @@ fun MtfSignalsRow(
                             }
                         )
                         .clickableNoRipple { onSelect(if (isOn) null else s.scale) }
-                        .padding(vertical = 1.dp, horizontal = 2.dp),
+                        .padding(vertical = 4.dp, horizontal = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         app.lavina.greta.i18n.L.t(scaleKey) + " " +
                             app.lavina.greta.i18n.L.t(subKey),
                         color = if (isOn) st.color else st.color.copy(alpha = 0.85f),
-                        fontSize = 6.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = if (isOn) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1,
                     )
-                    Spacer(Modifier.height(0.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         "$arrow${(s.confidence * 100).toInt()}%",
-                        color = st.color, fontSize = 7.5.sp,
+                        color = st.color, fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         app.lavina.greta.i18n.L.t(kindKey),
-                        color = GretaColors.textDim, fontSize = 5.5.sp,
+                        color = GretaColors.textDim, fontSize = 10.sp,
                         maxLines = 1,
                     )
                     Text(
                         "${app.lavina.greta.i18n.L.t("trend.progress")} ${s.progressPct.toInt()}%",
-                        color = GretaColors.textDim, fontSize = 5.5.sp,
+                        color = GretaColors.textDim, fontSize = 10.sp,
                     )
                 }
             }
@@ -178,7 +178,7 @@ fun MtfSignalsRow(
             Text(
                 app.lavina.greta.i18n.L.t("trend.hint"),
                 color = GretaColors.textDim.copy(alpha = 0.7f),
-                fontSize = 7.5.sp,
+                fontSize = 11.sp,
             )
         }
     }

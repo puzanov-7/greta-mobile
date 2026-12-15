@@ -1,5 +1,6 @@
 package app.lavina.greta.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,6 +47,8 @@ fun TokensScreen(
     tabAccess: TabAccess = TabAccess(),
     onTabAccess: (TabAccess) -> Unit = {},
     onBuyClick: () -> Unit = {},
+    /** Открыть экран ввода промокода (12.12.2026). */
+    onPromoClick: () -> Unit = {},
 ) {
     var usage by remember { mutableStateOf<UsageInfo?>(null) }
 
@@ -160,6 +164,22 @@ fun TokensScreen(
                     color = GretaColors.textDim, fontSize = 10.5.sp,
                 )
                 Spacer(Modifier.height(14.dp))
+                // ── ПРОМОКОД (12.12.2026) ─────────────────────
+                // Купили в ВК/ОК/на сайте? Введите код здесь.
+                OutlinedButton(
+                    onClick = onPromoClick,
+                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = GretaColors.accent,
+                    ),
+                    border = BorderStroke(1.dp, GretaColors.accent.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text("🎫 Ввести промокод",
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(8.dp))
+
                 // ── ПОКУПКА ТОКЕНОВ ──────────────────────────────
                 Button(
                     onClick = onBuyClick,
@@ -210,40 +230,45 @@ fun TokensScreen(
                     )
                 }
 
-                if (byEndpoint.isNotEmpty()) {
-                    Spacer(Modifier.height(14.dp))
-                    Text("ПО ТИПАМ ЗАПРОСОВ",
-                        color = GretaColors.textDim, fontSize = 9.5.sp,
-                        letterSpacing = 1.sp)
-                    Spacer(Modifier.height(6.dp))
-                    byEndpoint.forEach { e ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                ruName[e.endpoint] ?: e.endpoint,
-                                color = GretaColors.text, fontSize = 11.5.sp,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                "%,d".format(e.tokens),
-                                color = GretaColors.gold, fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                "· ${e.calls}",
-                                color = GretaColors.textDim, fontSize = 10.sp,
-                            )
-                        }
+                // ── ПО ТИПАМ ЗАПРОСОВ (11.12.2026) ─────────────
+                // ЗАКАЗЧИК: «много лишнего — убрать всё кроме
+                // график цены, сентимент, дайджест».
+                //
+                // Показываем только 3 типа, даже если трат не было
+                // (тогда 0).
+                Spacer(Modifier.height(14.dp))
+                Text("ПО ТИПАМ ЗАПРОСОВ",
+                    color = GretaColors.textDim, fontSize = 9.5.sp,
+                    letterSpacing = 1.sp)
+                Spacer(Modifier.height(6.dp))
+                val order = listOf("chart", "sentiment", "digest")
+                val usageByKey = byEndpoint.associateBy { it.endpoint }
+                order.forEach { key ->
+                    val e = usageByKey[key]
+                    val tokens = e?.tokens ?: 0L
+                    val calls = e?.calls ?: 0
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            ruName[key] ?: key,
+                            color = if (tokens > 0) GretaColors.text else GretaColors.textDim,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "%,d".format(tokens),
+                            color = if (tokens > 0) GretaColors.gold else GretaColors.textDim,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "· $calls",
+                            color = GretaColors.textDim, fontSize = 10.sp,
+                        )
                     }
-                } else {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "Пока нет расходов — откройте график, сентимент или дайджест",
-                        color = GretaColors.textDim, fontSize = 10.5.sp,
-                    )
                 }
             }
         }

@@ -30,3 +30,4 @@ secrets.properties
 *.log
 *.bak
 backup*/
+composeApp/.tmp-skiko/

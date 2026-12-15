@@ -125,9 +125,10 @@ fun AccountScreen(
                     )
                     Spacer(Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.End) {
-                        SiteLink("Перейти на сайт", "https://gsign.duckdns.org/#")
-                        Spacer(Modifier.height(6.dp))
-                        SiteLink("квант.рф", "https://www.квант.рф")
+                        // Одна кнопка — платформа ГРЭТА.
+                        // Ссылку на квантъ.рф убрали: пользователь
+                        // приложения уже «на сайте» компании.
+                        SiteLink("ГРЭТА сайт", "https://gsign.duckdns.org/")
                     }
                 }
             }
@@ -150,6 +151,49 @@ fun AccountScreen(
                     )
                     Spacer(Modifier.weight(1f))
                     Text("→", color = GretaColors.accent, fontSize = 15.sp)
+                }
+            }
+        }
+
+        // ── Оценить приложение (11.12.2026) ──────────────────
+        // Google Play In-App Review API: нативное окно оценки
+        // без выхода из приложения. Google сам решает, когда
+        // показывать (квота ~1 раз в 1-3 месяца).
+        item {
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(GretaColors.surface, RoundedCornerShape(12.dp))
+                    .clickable {
+                        // In-App Review работает ТОЛЬКО для приложений,
+                        // установленных из Google Play. Наш direct-APK
+                        // с GitHub → Play API молча падает.
+                        // Поэтому: пробуем Play API, но всегда дублируем
+                        // внешним переходом на страницу релиза.
+                        app.lavina.greta.data.AppReview.requestReview(
+                            app.lavina.greta.data.getCurrentActivity()
+                        )
+                        // Fallback: открываем страницу релиза в браузере.
+                        // Если Play API сработал — пользователь всё равно
+                        // увидит окно оценки поверх; если нет — откроется
+                        // страница с APK и кнопкой «оценить».
+                        runCatching {
+                            uriHandler.openUri(
+                                "https://github.com/puzanov-7/greta-mobile/releases/latest"
+                            )
+                        }
+                    }
+                    .padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Оценить приложение",
+                        color = GretaColors.warn, fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text("★", color = GretaColors.warn, fontSize = 15.sp)
                 }
             }
         }

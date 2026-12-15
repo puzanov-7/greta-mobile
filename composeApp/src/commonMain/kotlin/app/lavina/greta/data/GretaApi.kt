@@ -158,6 +158,49 @@ class GretaApi(
         }.body<ConfirmOrderResponse>()
     }.getOrNull()
 
+    // ── RUSTORE BILLING (11.12.2026) ────────────────────────
+    /**
+     * Подтвердить покупку RuStore.
+     * Сервер проверяет purchaseId через RuStore OpenAPI,
+     * сверяет с прайс-листом, начисляет токены через ledger.
+     */
+    suspend fun confirmRuStorePurchase(
+        purchaseId: String,
+        productId: String,
+        orderId: String = "",
+    ): RuStorePurchaseResponse? = runCatching {
+        httpClient.post("$baseUrl/api/mobile/purchase/rustore") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(RuStorePurchaseRequest(purchaseId, productId, orderId))
+        }.body<RuStorePurchaseResponse>()
+    }.onFailure { log("rustore purchase FAIL: ${it.message}") }
+        .getOrNull()
+
+    // ── ПРОМОКОДЫ (12.12.2026) ───────────────────────────────
+    /**
+     * Погасить промокод.
+     * Код покупается в ВК/ОК/на сайте, вводится в приложении.
+     */
+    suspend fun redeemPromo(code: String): PromoRedeemResponse? = runCatching {
+        httpClient.post("$baseUrl/api/mobile/promo/redeem") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(PromoRedeemRequest(code = code.trim().uppercase()))
+        }.body<PromoRedeemResponse>()
+    }.onFailure { log("promo redeem FAIL: ${it.message}") }
+        .getOrNull()
+
+    /** Проверить промокод (без погашения). */
+    suspend fun checkPromo(code: String): PromoCheckResponse? = runCatching {
+        httpClient.post("$baseUrl/api/mobile/promo/check") {
+            if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(PromoRedeemRequest(code = code.trim().uppercase()))
+        }.body<PromoCheckResponse>()
+    }.onFailure { log("promo check FAIL: ${it.message}") }
+        .getOrNull()
+
     /** Мои заказы. */
     suspend fun myOrders(): OrdersResponse? = runCatching {
         httpClient.get("$baseUrl/api/mobile/orders") {

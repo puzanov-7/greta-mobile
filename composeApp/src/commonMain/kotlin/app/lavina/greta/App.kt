@@ -89,6 +89,8 @@ fun App(
     var ready by remember { mutableStateOf(false) }
     // ── Диалог покупки токенов (условия + невозврат) ────────
     var showBuyDialog by remember { mutableStateOf(false) }
+    // ── ЭКРАН ПРОМОКОДА (12.12.2026) ────────────────────────
+    var showPromoScreen by remember { mutableStateOf(false) }
     var showOferta by remember { mutableStateOf(false) }
     // ── АВТООБНОВЛЕНИЕ ──────────────────────────────────────
     // При старте спрашиваем /api/mobile/version. Если вышла
@@ -197,9 +199,31 @@ fun App(
         }
     }
 
+    // ── ЭКРАН ПРОМОКОДА (12.12.2026) ────────────────────────
+    // Пользователь купил токены в ВК/ОК/на сайте → получил
+    // промокод → вводит здесь → токены начисляются.
+    if (showPromoScreen) {
+        app.lavina.greta.ui.screens.PromoCodeScreen(
+            api = api,
+            balance = wallet?.balance ?: 0L,
+            onBalance = { newBal ->
+                wallet = wallet?.copy(balance = newBal)
+                scope.launch { api.wallet()?.let { wallet = it; TokenGate.update(it.balance) } }
+            },
+            onBack = { showPromoScreen = false },
+            onSuccess = {
+                showPromoScreen = false
+            },
+        )
+        return
+    }
+
     // ── ДИАЛОГ ПОКУПКИ ТОКЕНОВ ──────────────────────────────
     // ── ЭКРАН ПОКУПКИ ТОКЕНОВ (10.12.2026) ──────────────────
-    if (showBuyDialog) {
+    // ── ЭКРАН ПОКУПКИ ТОКЕНОВ ─────────────────────────────
+    // Play-версия: покупки цифровых товаров запрещены вне
+    // Google Play Billing → показываем справку, а не покупку.
+    if (showBuyDialog && app.lavina.greta.BuildFlags.tokenPurchaseEnabled) {
         if (showOferta) {
             app.lavina.greta.ui.screens.OfertaScreen(
                 onBack = { showOferta = false },
@@ -221,12 +245,22 @@ fun App(
         return
     }
 
+    // Play-версия: покупка токенов отключена (требование Google Play)
+    if (showBuyDialog && !app.lavina.greta.BuildFlags.tokenPurchaseEnabled) {
+        app.lavina.greta.ui.screens.PurchaseUnavailableScreen(
+            onBack = { showBuyDialog = false },
+        )
+        return
+    }
+
     // ── ДИАЛОГ ОБНОВЛЕНИЯ ───────────────────────────────────
     // Кнопка «Обновить» — не «Скачать». По нажатию приложение
     // САМО скачивает APK, проверяет SHA-256 и ПОДПИСЬ, затем
     // передаёт файл системному установщику. Браузер не
     // открывается — это исключает подмену ссылки и фишинг.
-    updateInfo?.let { info ->
+    // ── ДИАЛОГ ОБНОВЛЕНИЯ ───────────────────────────────────
+    // Play-версия: обновление через магазин, не через APK.
+    if (app.lavina.greta.BuildFlags.selfUpdateEnabled) updateInfo?.let { info ->
         AlertDialog(
             onDismissRequest = {
                 if (updStage == 0 || updStage < 0) {
@@ -392,14 +426,18 @@ fun App(
                                         accSentiment = ta.sentiment
                                         accDigest = ta.digest
                                     },
-                                    onBuyClick = { showBuyDialog = true },
+                                    onBuyClick = {
+                                        // Play-версия → справка, direct → покупка
+                                        showBuyDialog = true
+                                    },
+                                    onPromoClick = { showPromoScreen = true },
                                 )
                                 AppTab.Account -> AccountScreen(
                                     wallet = wallet,
                                     guestName = guestName,
                                     guestNumber = guestNumber,
                                     deviceModel = deviceModel,
-                                    appVersion = "3.14.0",
+                                    appVersion = currentVersionName(),
                                 )
                             }
                         }

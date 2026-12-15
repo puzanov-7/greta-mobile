@@ -1492,8 +1492,16 @@ private fun DrawScope.drawPrice(
         // БАГ: будущие пробои (t > now) рисовались за правым краем,
         // а anchor (47 404) мог быть вне видимого Y → не видели.
         //
-        // ТЕПЕРЬ: активные пробои = метки в ПРОШЛОМ или текущем окне.
-        if (b.t < vis.first().t || b.t > vis.last().t) continue
+        // ── ФИКС 12.12.2026: РАСШИРЕННОЕ ОКНО ДЛЯ МЕТОК ──────
+        // БАГ: фильтр vis.first()..vis.last() отбрасывал метки,
+        // потому что видимое окно = только последние 2 часа.
+        // breakouts t=05:01 при свечах до 05:00 → отброшен.
+        //
+        // ТЕПЕРЬ: допускаем ±12 часов вокруг видимого окна.
+        // На график цены это не влияет — только на видимость меток.
+        val _brkWinLo = vis.first().t - 12 * 3600L
+        val _brkWinHi = vis.last().t + 12 * 3600L
+        if (b.t < _brkWinLo || b.t > _brkWinHi) continue
         val x = xOf(b.t)
         // Y: цена сделки, если есть, иначе якорь. Проверяем диапазон.
         val yAnchor = if (b.price > 0.0) b.price else b.anchor
@@ -1504,13 +1512,13 @@ private fun DrawScope.drawPrice(
         // ── ЯРКОСТЬ ПРОБОЯ = УВЕРЕННОСТЬ (09.12.2026) ────────
         // Бэктест: пробой с confidence < 0.45 — шум. Яркая метка
         // только когда модель уверена.
-        val _brkTradeable = app.lavina.greta.data.SignalConfig
-            .isBreakoutTradeable(b.confidence)
-        // ── НОВЫЕ МЕТКИ ЯРКИЕ (10.12.2026) ──────────────────
-        // Заказчик: «новые — ярко». Активный breakout = яркий.
+        // ── ВСЕ ПРОШЛЫЕ = ТУСКЛЫЕ (12.12.2026) ────────────────
+        // ЗАКАЗЧИК: «старые метки все тусклые, будущие яркие».
+        // Активные пробои — это уже ПРОШЛОЕ (пробой состоялся),
+        // поэтому alpha 0.30, как у истории. Выделяются только
+        // БУДУЩИЕ (upcoming).
         val _baseCol = if (up) GretaColors.markUp else GretaColors.markDown
-        val col = if (_brkTradeable) _baseCol.copy(alpha = 0.85f)
-                  else _baseCol.copy(alpha = 0.45f)
+        val col = _baseCol.copy(alpha = 0.30f)
         // ── ЕДИНЫЙ РАЗМЕР ДЛЯ АКТИВНЫХ ПРОБОЕВ (10.12.2026) ──
         // Заказчик: «старые треугольники должны быть одного размера».
         // Активный breakout — это УЖЕ произошедший пробой (не
@@ -1534,7 +1542,14 @@ private fun DrawScope.drawPrice(
     if (prefs.showHistory && !hideMarks) for (h in history) {
         // Исторические точки — это уже отработанные пробои
         // (kind в AnchorHistory отсутствует — фильтр не нужен).
-        if (h.at < vis.first().t || h.at > vis.last().t) continue
+        // ── ФИКС 12.12.2026: РАСШИРЕННОЕ ОКНО ДЛЯ ИСТОРИИ ────
+        // БАГ: история за 3 дня отбрасывалась узким окном
+        // (последние 2 часа видимых свечей).
+        //
+        // ТЕПЕРЬ: показываем историю за 72 часа вокруг окна.
+        val _histWinLo = vis.first().t - 72 * 3600L
+        val _histWinHi = vis.last().t + 72 * 3600L
+        if (h.at < _histWinLo || h.at > _histWinHi) continue
         if (h.price <= 0.0) continue
         // ── ЦВЕТ МЕТКИ = РЕАЛЬНОЕ ДВИЖЕНИЕ ЦЕНЫ (10.12.2026) ──
         // ЗАКАЗЧИК:
@@ -1589,7 +1604,7 @@ private fun DrawScope.drawPrice(
             sp.lineTo(sx + ss * 0.85f, sy - ss * 0.6f)
         }
         sp.close()
-        drawPath(sp, hCol.copy(alpha = 0.35f))
+        drawPath(sp, hCol.copy(alpha = 0.30f))
     }
 
     // ожидаемые пробои
@@ -1670,20 +1685,13 @@ private fun DrawScope.drawPrice(
             if (!y.isFinite() || y < padT || y > padT + h) continue
             val up = u.direction == "up"
             val col = if (up) GretaColors.markUp else GretaColors.markDown
-            // ── РАЗМЕР И ЯРКОСТЬ ПО СИЛЕ СИГНАЛА (10.12.2026) ──
-            // Заказчик: «для будущих треугольников он тусклый, если
-            // сигнал слабый, и НЕ тусклый, если сильный и доверенный».
-            //
-            // Сила = |probUp - 0.5| * 2:
-            //   >= 0.20 (probUp >= 0.60 или <= 0.40) → ЯРКИЙ
-            //   <  0.20 → ТУСКЛЫЙ (слабый сигнал)
-            // ЕДИНЫЙ РАЗМЕР (10.12.2026): все треугольники 6f.
-            // Заказчик: «размер треугольников все одинакового».
-            // Сила сигнала влияет на ЯРКОСТЬ, не на размер.
-            val _strength = kotlin.math.abs(u.probUp - 0.5) * 2.0
-            val _isStrong = _strength >= 0.20
+            // ── ВСЕ БУДУЩИЕ = ЯРКИЕ (12.12.2026) ──────────────
+            // ЗАКАЗЧИК: «метки в будущем яркие».
+            // БЫЛО: alpha зависела от силы сигнала (0.55–0.95) —
+            // слабые будущие выглядели тусклее прошлых.
+            // СТАЛО: все будущие 0.95 — они главное на графике.
             val s2 = 6f
-            val _alpha = if (_isStrong) 0.95f else 0.55f
+            val _alpha = 0.95f
             val tri = Path()
             if (up) {
                 tri.moveTo(x, y - s2)
