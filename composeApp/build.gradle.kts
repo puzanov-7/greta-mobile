@@ -8,6 +8,10 @@ plugins {
     id("org.jetbrains.compose")
 }
 
+// ДИНАМИЧЕСКАЯ ВЕРСИЯ (15.12.2026)
+val appVersionName = "3.19.10"
+val appVersionCode = 49
+
 kotlin {
     androidTarget {
         compilerOptions {
@@ -102,8 +106,8 @@ android {
         applicationId = "app.lavina.greta"
         minSdk = 24
         targetSdk = 35
-        versionCode = 49
-        versionName = "3.19.10"
+        versionCode = appVersionCode
+        versionName = appVersionName
         // BuildConfig-константы для различия сборок (11.12.2026)
         buildConfigField("boolean", "SELF_UPDATE_ENABLED", "true")
         buildConfigField("boolean", "TOKEN_PURCHASE_ENABLED", "true")
@@ -211,8 +215,12 @@ android {
 val genVersionDir = layout.buildDirectory.dir("generated/version/commonMain")
 val generateVersionTask = tasks.register("generateVersionFile") {
     val dir = genVersionDir.get().asFile
-    val vName = "3.19.6"
-    val vCode = 45
+    // ФИКС 15.12.2026: версия бралась из ЗАХАРДКОЖЕННЫХ "3.19.6"/45 —
+    // desktop/wasm показывали старую версию (3.19.6, build 45) и
+    // неверно определяли обновление. Теперь единый источник —
+    // android.defaultConfig (versionName/versionCode), тот же, что в APK.
+    val vName = appVersionName
+    val vCode = appVersionCode
     outputs.dir(dir)
     doLast {
         dir.mkdirs()
