@@ -48,16 +48,17 @@ object TokenGate {
     fun update(balance: Long?) {
         _balance.value = balance
         val b = balance ?: return
-        val wasBlocked = _blocked.value
         if (b < MIN_TOKENS) {
             _blocked.value = true
             _reason.value = Reason.NO_TOKENS
         } else {
-            if (wasBlocked) {
-                // Баланс восстановлен — снимаем блокировку
-                _blocked.value = false
-                _reason.value = Reason.NONE
-            }
+            // ── ФИКС 15.12.2026: СНЯТИЕ БЛОКА БЕЗУСЛОВНО ──────
+            // БЫЛО: снимали только если wasBlocked. Если блок был
+            // поставлен не этой функцией (например markServerRejected),
+            // а затем пришёл валидный баланс, блок оставался навсегда.
+            // СТАЛО: при балансе >= MIN_TOKENS всегда снимаем блок.
+            _blocked.value = false
+            _reason.value = Reason.NONE
         }
     }
 

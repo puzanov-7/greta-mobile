@@ -102,8 +102,8 @@ android {
         applicationId = "app.lavina.greta"
         minSdk = 24
         targetSdk = 35
-        versionCode = 48
-        versionName = "3.19.9"
+        versionCode = 49
+        versionName = "3.19.10"
         // BuildConfig-константы для различия сборок (11.12.2026)
         buildConfigField("boolean", "SELF_UPDATE_ENABLED", "true")
         buildConfigField("boolean", "TOKEN_PURCHASE_ENABLED", "true")
