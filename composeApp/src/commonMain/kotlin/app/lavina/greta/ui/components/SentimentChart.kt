@@ -85,7 +85,17 @@ fun SentimentChart(
     }
 
     // Статистика сверху
-    val lastScore = sorted.last().score
+    // ── ФИКС 16.12.2026: «сейчас» = СЫРАЯ последняя точка (как дашборд) ──
+    // ЗАКАЗЧИК: «цифра сентимента не совпадает в мобильном и на сервере».
+    // ДАШБОРД: _now_val = float(scs[-1]) — СЫРОЙ последний score
+    //   (sentiment_series), НЕ сглаженный (см. dashboard.py: «СТАЛО:
+    //   подпись берётся из СЫРОЙ последней точки sentiment_series»).
+    // БЫЛО тут: sorted.last().score — ПОСЛЕ сглаживания (окно 9) →
+    //   число отличалось от дашборда.
+    // СТАЛО: rawLast (сырое последнее значение из points).
+    val rawSorted = remember(points) { points.sortedBy { it.t } }
+    val rawLast = rawSorted.lastOrNull()?.score ?: sorted.last().score
+    val lastScore = rawLast
     val avg = sorted.takeLast(20).map { it.score }.average()
     val tone = when {
         avg > 0.15 -> "позитивный"

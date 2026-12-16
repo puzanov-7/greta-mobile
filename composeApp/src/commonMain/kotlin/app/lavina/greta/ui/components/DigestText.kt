@@ -76,7 +76,48 @@ fun DigestText(
             }
         }
 
-        // ── 1b. ПРЕДУПРЕЖДЕНИЕ О ПРОБОЕ (10.12.2026) ────────
+        // ── 1b. ПРЕДУПРЕЖДЕНИЕ О ПРОБОЕ — ТЕКСТ С СЕРВЕРА (16.12.2026) ──
+        // ЗАКАЗЧИК: «в дайджест мобильного приложения текст
+        // предупреждения пробоя не совпадает с текстом на сервере».
+        //
+        // ПРИЧИНА: приложение сочиняло свой текст («ВОЗМОЖЕН ПРОБОЙ
+        // ВВЕРХ · уровень 43,675 · через 5 ч · уверенность 39%»),
+        // а серверный дайджест — «Пробой вниз: (в ближайший час к
+        // 43,000$ ▼60% T50%). Движение -0.8%. Боковик 3.5%, ADX 24,
+        // сжатие 0%.»
+        //
+        // ТЕПЕРЬ: если сервер отдал breakout_text (metrics.breakout_text
+        // из digest.py / breakout_predictor.breakout_summary_text) —
+        // показываем ИМЕННО ЕГО (тот же текст, что на сайте),
+        // локальный текст-заглушку не рисуем.
+        val _serverBreakout = d.breakoutText.trim()
+        if (_serverBreakout.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(GretaColors.warn.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                        .border(1.5.dp, GretaColors.warn.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text("⚠", color = GretaColors.warn, fontSize = 16.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        _serverBreakout,
+                        color = GretaColors.warn,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        // ── 1b-old. ЛОКАЛЬНЫЙ ТЕКСТ (только если сервер не прислал) ──
+        // (оставлен как fallback)
+        if (_serverBreakout.isEmpty()) {
         // Заказчик: «предупреждение о пробое выделить жёлтым».
         // Берём ближайший будущий пробой (kind=breakout).
         // ── ФИКС 15.12.2026: «ПРОБОЙ ЧЕРЕЗ 2 Д» — СЛИШКОМ ДАЛЕКО ──
@@ -144,6 +185,8 @@ fun DigestText(
                 }
             }
         }
+
+        }  // end if (_serverBreakout.isEmpty())
 
         // ── 2. Две цифры ──
         item {

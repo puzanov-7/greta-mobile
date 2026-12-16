@@ -232,6 +232,10 @@ data class DigestResponse(
     val sections: List<DigestSection> = emptyList(),
     val news: List<DigestNews> = emptyList(),
     val note: String = "",
+    /** Текст предупреждения о пробое с сервера (metrics.breakout_text). */
+    @SerialName("breakout_text") val breakoutText: String = "",
+    /** Ожидаемая волатильность (%). */
+    @SerialName("expected_volatility") val expectedVolatility: Double? = null,
 )
 
 /** Раздел разбора: заголовок + текст. */

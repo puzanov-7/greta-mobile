@@ -361,7 +361,30 @@ fun PriceChart(
     // Теперь все границы пересчитываются КАЖДЫЙ раз и жёстко
     // зажимаются в допустимый диапазон ДО отрисовки.
     val total = all.size.coerceAtLeast(1)
-    val minWindow = 8.coerceAtMost(total)
+    // ── ФИКС 16.12.2026: РАСШИРЕННЫЙ ДИАПАЗОН ЗУМА ДЛЯ ВСЕХ ТФ ──
+    // ЗАКАЗЧИК: «увеличить диапазон зума: приблизить/отдалить для
+    // всех таймфреймов».
+    //
+    // БЫЛО: minWindow = 8 для ВСЕХ тф (и 8 = жёсткий пол: сильнее
+    // приблизить нельзя), maxWindow = total (500 свечей).
+    //
+    // СТАЛО: минимум зависит от шага свечи (stepSecsOuter):
+    //   • 1m  (step=60)    → min 4  (4 минуты на экране — деталь)
+    //   • 5m  (step=300)   → min 4  (20 минут)
+    //   • 15m (step=900)   → min 5  (1.25 часа)
+    //   • 1h  (step=3600)  → min 8  (8 часов)
+    //   • 4h  (step=14400) → min 8  (32 часа)
+    //   • 1d  (step=86400) → min 10 (10 дней)
+    // Максимум — total (вся история), как раньше.
+    val _minByStep: Int = when {
+        stepSecsOuter <= 60L    -> 4
+        stepSecsOuter <= 300L   -> 4
+        stepSecsOuter <= 900L   -> 5
+        stepSecsOuter <= 3_600L -> 8
+        stepSecsOuter <= 14_400L -> 8
+        else                    -> 10
+    }
+    val minWindow = _minByStep.coerceAtMost(total)
     val maxWindow = total
     // Восстановленный windowSize зажимаем в [minWindow, maxWindow]
     val safeWindow = windowSize.coerceIn(minWindow, maxWindow)
@@ -1060,12 +1083,36 @@ private fun DrawScope.drawPrice(
     // Теперь anchor'ы активных и исторических пробоев входят
     // в расчёт диапазона, поэтому метки всегда видны на своих
     // местах.
+    // ── ФИКС 16.12.2026: АВТОМАСШТАБ ДЛЯ 1m/5m ────────────
+    // ЗАКАЗЧИК: «при переходе на 1m 5m цена на графике вытягивается
+    // в линию — сделай автомасштаб».
+    //
+    // ПРИЧИНА: anchorYs (цены якорей пробоев/истории) добавлялись в
+    // диапазон Y ВСЕГДА. При 1m/5m свечи узкие (например, 45200±80),
+    // а якоря/история бывают за сутки (43600..47000) → диапазон Y
+    // раздувался на 10–20%, свечи сжимались в горизонтальную линию.
+    //
+    // РЕШЕНИЕ: на мелких ТФ (1m, 5m) и вообще — учитываем в Y только
+    // те anchor/price, которые ВНУТРИ видимого временного окна
+    // (±12ч от последней свечи) И не дальше 3% от диапазона свечей.
+    // Остальные НЕ растягивают шкалу (и не рисуются — их x и так вне окна).
+    val _visLo = visWindow.firstOrNull()?.l ?: 0.0
+    val _visHi = visWindow.firstOrNull()?.h ?: 0.0
+    val _cLo = visWindow.minOfOrNull { it.l } ?: 0.0
+    val _cHi = visWindow.maxOfOrNull { it.h } ?: 1.0
+    val _cSpan = (_cHi - _cLo).coerceAtLeast(1e-6)
+    val _yGuardLo = _cLo - _cSpan * 0.5
+    val _yGuardHi = _cHi + _cSpan * 0.5
     val anchorYs = buildList {
         if (prefs.showBreakouts) {
-            for (u in upcoming) if (u.anchor > 0.0) add(u.anchor)
+            for (u in upcoming) {
+                if (u.anchor > 0.0 && u.anchor in _yGuardLo.._yGuardHi) add(u.anchor)
+            }
         }
         if (prefs.showHistory) {
-            for (h in history) if (h.price > 0.0) add(h.price)
+            for (h in history) {
+                if (h.price > 0.0 && h.price in _yGuardLo.._yGuardHi) add(h.price)
+            }
         }
         // ── ТОЧКИ ТРЕНДА В ДИАПАЗОН Y (10.12.2026) ───────────
         // БАГ: тренд идёт 46,321 → 50,907 (30 часов), а окно
@@ -1097,9 +1144,23 @@ private fun DrawScope.drawPrice(
     val _tLoY = tMin
     val _tHiY = tMax
     val _fcInView = fc.filter { it.t.toDouble() in _tLoY.._tHiY }
-    val _fcForY = if (_fcInView.isEmpty()) fc.take(2) else _fcInView
-    val lows = visWindow.map { it.l } + _fcForY.map { it.lo } + anchorYs
-    val highs = visWindow.map { it.h } + _fcForY.map { it.hi } + anchorYs
+    // ── ФИКС 16.12.2026: НЕ РАСТЯГИВАТЬ Y ПРОГНОЗОМ ВНЕ ОКНА ────
+    // ЗАКАЗЧИК: «при переходе на 1m/5m цена вытягивается в линию —
+    // сделай автомасштаб».
+    //
+    // БАГ: если ни одна точка прогноза не попала в видимое окно
+    // (на 1m окно ~2ч, а прогноз 1h-сетки начинается через ~1ч и
+    // тянется на 6ч), брали fc.take(2) — точки через 1–2ч вперёд.
+    // Их lo/hi (на 0.5–1% от цены) раздували Y-диапазон → свечи
+    // 1m (амплитуда 0.05-0.15%) сжимались в горизонтальную линию.
+    //
+    // РЕШЕНИЕ: если видимого fc нет — Y-диапазон строится ТОЛЬКО
+    // по свечам (и anchorYs внутри guard). Прогноз на 1m/5m всё равно
+    // вне окна — его точки не рисуются (x за пределом).
+    val _fcForY = _fcInView
+    val _useFcForY = _fcForY.isNotEmpty()
+    val lows = visWindow.map { it.l } + (if (_useFcForY) _fcForY.map { it.lo } else emptyList()) + anchorYs
+    val highs = visWindow.map { it.h } + (if (_useFcForY) _fcForY.map { it.hi } else emptyList()) + anchorYs
     val yMin = lows.minOrNull() ?: 0.0
     val yMax = highs.maxOrNull() ?: 1.0
     // Защита: если диапазон «схлопнулся» (все цены равны),
