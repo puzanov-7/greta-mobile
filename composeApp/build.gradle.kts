@@ -9,8 +9,8 @@ plugins {
 }
 
 // ДИНАМИЧЕСКАЯ ВЕРСИЯ (15.12.2026)
-val appVersionName = "3.19.10"
-val appVersionCode = 49
+val appVersionName = "3.19.11"
+val appVersionCode = 50
 
 kotlin {
     androidTarget {

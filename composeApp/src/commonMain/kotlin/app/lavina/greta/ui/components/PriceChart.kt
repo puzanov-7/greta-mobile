@@ -1501,10 +1501,26 @@ private fun DrawScope.drawPrice(
         // На график цены это не влияет — только на видимость меток.
         val _brkWinLo = vis.first().t - 12 * 3600L
         val _brkWinHi = vis.last().t + 12 * 3600L
-        if (b.t < _brkWinLo || b.t > _brkWinHi) continue
-        val x = xOf(b.t)
-        // Y: цена сделки, если есть, иначе якорь. Проверяем диапазон.
-        val yAnchor = if (b.price > 0.0) b.price else b.anchor
+        // ── ФИКС 15.12.2026: КООРДИНАТЫ МЕТКИ = КАК НА ДАШБОРДЕ ──
+        // ЗАКАЗЧИК: «проверь координаты меток пробоя в приложении при
+        // отрисовке относительно линии цены».
+        //
+        // БЫЛО: X = b.t (created_at — время СОЗДАНИЯ сигнала),
+        //       Y = b.anchor (цена якоря).
+        // ДАШБОРД (chart_service): X = expected_time (=target_at),
+        //       Y = последняя ЗАКРЫТАЯ цена (last_y).
+        // Отсюда метка в приложении стояла «не там» — и по времени,
+        // и по цене, не совпадая с дашбордом.
+        //
+        // СТАЛО: X = target_at (ожидаемое время пробоя; если 0 —
+        //        fallback на t), Y = цена ПОСЛЕДНЕЙ ЗАКРЫТОЙ свечи
+        //        (visCore.last().c), как в дашборде.
+        val _bkT = if (b.targetAt > 0L) b.targetAt else b.t
+        if (_bkT < _brkWinLo || _bkT > _brkWinHi) continue
+        val x = xOf(_bkT)
+        val _closedClose = (visCore.lastOrNull() ?: all.lastOrNull())?.c ?: 0.0
+        val yAnchor = if (_closedClose > 0.0) _closedClose
+                      else if (b.anchor > 0.0) b.anchor else b.price
         if (yAnchor <= 0.0) continue
         val y = yOf(yAnchor)
         if (!y.isFinite() || y < padT - 10f || y > padT + h + 10f) continue
