@@ -541,7 +541,19 @@ fun AssetScreen(
                         live = livePrice,
                         liveCandles = marketCandles,
                         timeframe = timeframe,
-                        onTimeframe = { timeframe = it },
+                        onTimeframe = {
+                            timeframe = it
+                            // ── ФИКС 17.12.2026: ПЕРЕСЧЁТ ПРИ СМЕНЕ ТФ ──
+                            // ЗАКАЗЧИК: «метки пробоя отрисовываются по-разному
+                            // (возможно пересчёт не успевает при переключении
+                            // таймфреймов)».
+                            // БЫЛО: только менялся timeframe; серверные метки
+                            //   (upcoming/history) оставались от старого среза,
+                            //   а свечи перечитывались с биржи → рассинхрон.
+                            // СТАЛО: при смене ТФ перезапрашиваем серверные
+                            //   данные (force=true → api.chart) — метки актуальны.
+                            scope.launch { loadFast(force = true) }
+                        },
                         prefs = prefs,
                         onPrefs = { applyPrefs(it) },
                         onOpenSettings = { showSettings = true },
