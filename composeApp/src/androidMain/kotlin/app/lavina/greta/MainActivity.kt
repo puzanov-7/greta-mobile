@@ -70,6 +70,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // ── RuStore Pay: возврат из банка (СБП/SberPay) ────────
+    // intent с результатом оплаты приходит по deeplink greta://
+    // в singleTask-Activity → onNewIntent. Передаём его billing
+    // клиенту, чтобы SDK считал результат платежа.
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        try {
+            val f = Class.forName(
+                "ru.rustore.sdk.billingclient.RuStoreBillingClientFactory")
+            val inst = f.getField("INSTANCE").get(null)
+            val m = f.getMethod("create",
+                android.content.Context::class.java,
+                String::class.java, String::class.java)
+            val client = m.invoke(inst, this,
+                BuildConfig.RUSTORE_CONSOLE_APP_ID, BuildConfig.RUSTORE_PAY_SCHEME)
+            client.javaClass.getMethod(
+                "onNewIntent", android.content.Intent::class.java)
+                .invoke(client, intent)
+        } catch (_: Throwable) {
+            // SDK нет в сборке/сбоя нет — игнорируем
+        }
+    }
+
     /** SHA-256 от android_id | package | salt — привязка к устройству. */
     private fun deviceHash(): String {
         val id = try {

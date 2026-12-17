@@ -165,6 +165,37 @@ data class ChartResponse(
     val upcoming: List<UpcomingBreakout> = emptyList(),
     val history: List<AnchorHistory> = emptyList(),
     val indicators: IndicatorsData? = null,
+    /** Откат (pullback) — данные жёлтой метки с сервера. */
+    val pullback: PullbackInfo? = null,
+    /** MTF-сигналы для карточек мульти-тренда (short/mid/long/macro).
+     *  На график не идут — там только breakout_predictor (upcoming). */
+    val mtf: List<UpcomingBreakout> = emptyList(),
+)
+
+/** Откат (pullback/retracement) — жёлтый треугольник на графике.
+ *  Правило отображения:
+ *    visible=false → не рисуем (отката нет / reversal / не подтверждён);
+ *    blink=true   → мигающий треугольник (откат идёт);
+ *    blink=false && confirmed=true → статичный (откат подтверждён,
+ *    перешёл в историю без разворота). */
+@Serializable
+data class PullbackInfo(
+    @SerialName("ok") val ok: Boolean = false,
+    val state: String = "none",
+    @SerialName("p_retrace") val pRetrace: Double = 0.0,
+    @SerialName("depth_pct") val depthPct: Double = 0.0,
+    @SerialName("dir_trend") val dirTrend: String = "",
+    @SerialName("dir_now") val dirNow: String = "",
+    @SerialName("eta_bars") val etaBars: Int? = null,
+    val warn: String = "",
+    val price: Double? = null,
+    val visible: Boolean = false,
+    val blink: Boolean = false,
+    val confirmed: Boolean? = null,
+    @SerialName("x_ts") val xTs: Long = 0,
+    @SerialName("y_price") val yPrice: Double = 0.0,
+    val direction: String = "",
+    val reasons: List<String> = emptyList(),
 )
 
 /** Точка сентимента. Реальные поля: {t, score, price, news}. */

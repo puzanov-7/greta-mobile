@@ -54,6 +54,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- RuStore Pay (17.12.2026): возврат из банковского приложения
+                 (СБП/SberPay) по deeplink-схеме greta://
+                 (RUSTORE_PAY_SCHEME="greta" в build.gradle.kts). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="greta" />
+            </intent-filter>
         </activity>
 
         <!--

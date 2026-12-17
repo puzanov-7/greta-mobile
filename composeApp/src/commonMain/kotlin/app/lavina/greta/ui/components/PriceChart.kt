@@ -109,6 +109,8 @@ fun PriceChart(
      * Это устраняет «ломающиеся границы»: цифры те же, что на сайте.
      */
     serverBand: app.lavina.greta.data.ForecastBandResponse? = null,
+    /** Откат (pullback) — жёлтая метка (16.12.2026). */
+    pullback: app.lavina.greta.data.PullbackInfo? = null,
     futureExtension: Float = 1.0f,
     yScale: Float = 1.0f,
     modifier: Modifier = Modifier,
@@ -124,8 +126,26 @@ fun PriceChart(
     }
 
     // Читаемый масштаб по умолчанию: 72 свечи (3 суток на 1h).
-    val defaultWindow = remember(all.size, prefs.defaultWindow) {
-        all.size.coerceAtMost(prefs.defaultWindow).coerceAtLeast(12)
+    // ── ФИКС 17.12.2026: ОКНО ПО ТФ (4h/1d) ─────────────────
+    // ЗАКАЗЧИК: «координаты меток подходят для всех ТФ кроме 4h/1d».
+    // ПРИЧИНА: окно = prefs.defaultWindow (125 свечей) на ЛЮБОМ ТФ.
+    //   • 4h  → 125×4ч = 500 часов;
+    //   • 1d  → 125×24ч = 3000 часов.
+    // Метка +6ч на 1d занимает 0.2% ширины — практически не видна
+    // («координаты не подходят»). Свечи тоже в две линии.
+    //
+    // РЕШЕНИЕ: на длинных ТФ окно компактнее, чтобы 6 ч были
+    // заметны (как на 1h). Значение — в свечах ЭТОГО ТФ:
+    //   1d  → 14 свечей (14 дней) — метка 6ч = 1.8% ширины;
+    //   4h  → 30 свечей (5 суток) — метка 6ч = 1.7%;
+    //   1h и ниже — как раньше (prefs.defaultWindow).
+    val _tfWindow = when (timeframe.lowercase()) {
+        "1d" -> 14
+        "4h" -> 30
+        else -> prefs.defaultWindow
+    }
+    val defaultWindow = remember(all.size, _tfWindow) {
+        all.size.coerceAtMost(_tfWindow).coerceAtLeast(12)
     }
 
     // ВАЖНО: НЕ привязываем к all.size — иначе при каждой новой
@@ -220,7 +240,13 @@ fun PriceChart(
     // вообще». Причина: на дневном масштабе метки пробоя
     // накладываются друг на друга и не несут информации.
     // Прогноз и линия тренда остаются.
-    val hideMarks = timeframe.equals("1d", ignoreCase = true)
+    // ── ФИКС 17.12.2026: МЕТКИ НА 1d НЕ СКРЫВАЕМ ───────────
+    // ЗАКАЗЧИК: «в мобильном приложении есть отображение всех
+    // меток и старых и новых… координаты подходят для всех кроме
+    // 4h 1d».
+    // БЫЛО: на 1d все метки скрыты (hideMarks=true).
+    // СТАЛО: показываем всегда, но координаты — по выбранному ТФ.
+    val hideMarks = false
 
     val stepSecsOuter: Long = run {
         val n = candles.size
@@ -554,6 +580,7 @@ fun PriceChart(
                     prefs = prefs,
                     trendLine = trendLine,
                     serverBand = serverBand,
+                    pullback = pullback,
                     futureExtension = futureExtension,
                     yScale = yScale,
                 )
@@ -983,6 +1010,8 @@ private fun DrawScope.drawPrice(
      * не ограничено сверху.
      */
     serverBand: app.lavina.greta.data.ForecastBandResponse? = null,
+    /** Откат (pullback) — жёлтая метка (16.12.2026). */
+    pullback: app.lavina.greta.data.PullbackInfo? = null,
     futureExtension: Float = 1.0f,
     /**
      * МАСШТАБ ПО ВЕРТИКАЛИ (09.12.2026).
@@ -1740,9 +1769,24 @@ private fun DrawScope.drawPrice(
         //
         // Берём все валидные upcoming, сортируем по времени,
         // оставляем ПЕРВЫЙ актуальный (в будущем или в окне).
+        // ── ФИКС 16.12.2026: ТОЛЬКО ≤6 ЧАСОВ (КАК ДАШБОРД) ──────
+        // ЗАКАЗЧИК: «почему метки будущего висят в воздухе и гораздо
+        // дальше по времени чем 6 часов».
+        //
+        // ПРИЧИНА: upcoming = MTF-якоря с горизонтами 6/24/72/240ч;
+        // сортировка брала ПЕРВЫЙ (если short нет — mid +24ч) →
+        // метка рисовалась на +24ч, далеко справа за окном.
+        // Дашборд такие не показывает: DISPLAY_MAX_HOURS = 6.0
+        // (forecast.py) и chart_service фильтрует _dh <= 6.0.
+        //
+        // ТЕПЕРЬ: как у дашборда — показываем только если до пробоя
+        // ≤ 6 часов (и уверенность ≥ 20%, как chart_service).
+        val _MAX_H = 6 * 3600L
         val _allUpcoming = upcoming
             .filter { it.kind.isEmpty() || it.kind == "breakout" }
             .filter { u -> u.anchor > 0.0 && u.targetAt > 0L }
+            .filter { u -> (u.targetAt - nowSec0) in -900L.._MAX_H }
+            .filter { u -> (u.confidence ?: 0.0) >= 0.20 }
             .sortedBy { it.targetAt }
         val _dedupUpcoming = _allUpcoming.firstOrNull { u ->
             // Актуальный = в будущем ИЛИ в текущем окне
@@ -1781,6 +1825,51 @@ private fun DrawScope.drawPrice(
             }
             tri.close()
             drawPath(tri, col.copy(alpha = _alpha))
+        }
+    }
+
+    // ── МЕТКА ОТКАТА (pullback) — ЖЁЛТЫЙ ТРЕУГОЛЬНИК (16.12.2026) ──
+    // Правила (заказчик):
+    //   • visible=false → не рисуем (отката нет / reversal / не подтверждён);
+    //   • blink=true → МИГАЮЩИЙ жёлтый треугольник (откат идёт);
+    //   • blink=false && confirmed=true → СТАТИЧНЫЙ (откат подтверждён,
+    //     перешёл в старые без разворота, статус сохранён);
+    //   • вершина указывает НАПРАВЛЕНИЕ (как у меток пробоя —
+    //     вверх/вниз); координаты строго по СЕТКЕ (x_ts / y_price).
+    if (pullback != null && pullback.visible && pullback.yPrice > 0.0) {
+        val _px = if (pullback.xTs > 0L) xOf(pullback.xTs)
+                  else xOf(visCore.lastOrNull()?.t ?: 0L)
+        // координата Y по цене (привязка к сетке)
+        val _py = yOf(pullback.yPrice)
+        if (_px.isFinite() && _py.isFinite() &&
+            _px >= padL - 10f && _px <= padL + w + 40f &&
+            _py >= padT && _py <= padT + h) {
+            val _up = pullback.direction == "up"
+            val _yellow = Color(0xFFFBBF24)  // amber/жёлтый
+            // мигание: alpha меняется по времени (рекомендуется
+            // анимировать через Compose, здесь — альфа 0.45..1.0)
+            val _alpha = if (pullback.blink) 0.85f else 0.95f
+            // ── ФИКС 17.12.2026: РАЗМЕР = КАК У МЕТОК ПРОБОЯ ──
+            // ЗАКАЗЧИК: «жёлтый треугольник слишком большой —
+            // его размер должен быть как и у других треугольников».
+            // У пробоя s2 = 6f (см. блок выше) — используем то же.
+            val _s = 6f
+            val tri = Path()
+            if (_up) {
+                // вершина вверх (откат вверх против down-тренда)
+                tri.moveTo(_px, _py - _s)
+                tri.lineTo(_px - _s, _py + _s * 0.65f)
+                tri.lineTo(_px + _s, _py + _s * 0.65f)
+            } else {
+                // вершина вниз (откат вниз против up-тренда)
+                tri.moveTo(_px, _py + _s)
+                tri.lineTo(_px - _s, _py - _s * 0.65f)
+                tri.lineTo(_px + _s, _py - _s * 0.65f)
+            }
+            tri.close()
+            // обводка белым для контраста (как у пробоя)
+            drawPath(tri, Color.White.copy(alpha = 0.25f), style = Stroke(1.5f))
+            drawPath(tri, _yellow.copy(alpha = _alpha))
         }
     }
 

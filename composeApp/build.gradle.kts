@@ -9,8 +9,8 @@ plugins {
 }
 
 // ДИНАМИЧЕСКАЯ ВЕРСИЯ (15.12.2026)
-val appVersionName = "3.19.12"
-val appVersionCode = 51
+val appVersionName = "3.19.13"
+val appVersionCode = 52
 
 kotlin {
     androidTarget {
@@ -72,12 +72,10 @@ kotlin {
                 // In-App Review API (Google Play) — 11.12.2026
                 implementation("com.google.android.play:review:2.0.2")
                 implementation("com.google.android.play:review-ktx:2.0.1")
-                // RuStore Billing SDK — аналог Play Billing для РФ (11.12.2026)
-                // ВАЖНО: подключается только если репозиторий доступен.
-                // Проверка в settings.gradle.kts — используем рефлексию,
-                // чтобы сборка не падала без SDK (на CI без доступа к RuStore Maven).
-                // Раскомментировать когда SDK доступен:
-                // implementation("ru.rustore.sdk:billingclient:7.0.0")
+                // RuStore Billing SDK подключается ТОЛЬКО в flavour "rustore"
+                // (см. dependencies за пределами kotlin { } — блок
+                // "rustoreImplementation"). В base-сборке (direct/play) и
+                // на GitHub SDK нет — лёгкий APK для прямой установки.
             }
         }
         val wasmJsMain by getting {
@@ -127,7 +125,25 @@ android {
             buildConfigField("boolean", "SELF_UPDATE_ENABLED", "true")
             buildConfigField("boolean", "TOKEN_PURCHASE_ENABLED", "true")
             // Провайдер платежей: rustore | external | none
+            // GitHub/прямая установка: RuStore SDK НЕ в сборке.
+            // Платежи — через внешнего провайдера (ExternalPaymentGateway).
+            buildConfigField("String", "PAYMENT_PROVIDER", "\"external\"")
+            // RuStore Pay (17.12.2026): console app id + deeplink-схема
+            // (deeplinkScheme обязателен для возврата из СБП/SberPay).
+            // Console ID — строка из консоли RuStore (НЕ applicationId).
+            buildConfigField("String", "RUSTORE_CONSOLE_APP_ID", "\"app.lavina.greta\"")
+            buildConfigField("String", "RUSTORE_PAY_SCHEME", "\"greta\"")
+        }
+        create("rustore") {
+            dimension = "distribution"
+            versionNameSuffix = ""
+            // RuStore: БЕЗ self-update (магазин сам обновляет),
+            // платежи — RuStore Billing.
+            buildConfigField("boolean", "SELF_UPDATE_ENABLED", "false")
+            buildConfigField("boolean", "TOKEN_PURCHASE_ENABLED", "true")
             buildConfigField("String", "PAYMENT_PROVIDER", "\"rustore\"")
+            buildConfigField("String", "RUSTORE_CONSOLE_APP_ID", "\"app.lavina.greta\"")
+            buildConfigField("String", "RUSTORE_PAY_SCHEME", "\"greta\"")
         }
         create("play") {
             dimension = "distribution"
@@ -257,4 +273,11 @@ compose.desktop {
             "-Duser.home=" + project.projectDir.resolve(".tmp-skiko").absolutePath,
         )
     }
+}
+
+// ── RuStore Billing SDK — ТОЛЬКО для flavour rustore ─────────
+// GitHub-сборка (direct): SDK нет → лёгкий APK для QR/прямой установки.
+// RuStore-сборка (rustore): SDK есть, оплата RuStore Billing.
+dependencies {
+    "rustoreImplementation"("ru.rustore.sdk:billingclient:8.0.0")
 }

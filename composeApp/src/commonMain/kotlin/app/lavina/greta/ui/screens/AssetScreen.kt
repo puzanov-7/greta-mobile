@@ -777,6 +777,7 @@ private fun MarketTab(
             navSeq = navSeq,
             trendLine = trendLine,
             serverBand = serverBand,
+            pullback = c?.pullback,
             futureExtension = futureExt,
             yScale = yScale,
             // ── ОГРАНИЧЕНИЕ СЛОТА ГРАФИКА (10.12.2026) ──────
@@ -815,7 +816,7 @@ private fun MarketTab(
         // прогнозы отдельными бейджами с типом сигнала.
         // В LANDSCAPE карточки скрыты — место отдано графику
         if (!isLandscape) app.lavina.greta.ui.components.MtfSignalsRow(
-            signals = c?.upcoming ?: emptyList(),
+            signals = c?.mtf ?: emptyList(),
             selectedScale = selectedScale,
             onSelect = { sc ->
                 selectedScale = sc

@@ -76,117 +76,13 @@ fun DigestText(
             }
         }
 
-        // ── 1b. ПРЕДУПРЕЖДЕНИЕ О ПРОБОЕ — ТЕКСТ С СЕРВЕРА (16.12.2026) ──
-        // ЗАКАЗЧИК: «в дайджест мобильного приложения текст
-        // предупреждения пробоя не совпадает с текстом на сервере».
-        //
-        // ПРИЧИНА: приложение сочиняло свой текст («ВОЗМОЖЕН ПРОБОЙ
-        // ВВЕРХ · уровень 43,675 · через 5 ч · уверенность 39%»),
-        // а серверный дайджест — «Пробой вниз: (в ближайший час к
-        // 43,000$ ▼60% T50%). Движение -0.8%. Боковик 3.5%, ADX 24,
-        // сжатие 0%.»
-        //
-        // ТЕПЕРЬ: если сервер отдал breakout_text (metrics.breakout_text
-        // из digest.py / breakout_predictor.breakout_summary_text) —
-        // показываем ИМЕННО ЕГО (тот же текст, что на сайте),
-        // локальный текст-заглушку не рисуем.
-        val _serverBreakout = d.breakoutText.trim()
-        if (_serverBreakout.isNotEmpty()) {
-            item {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(GretaColors.warn.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
-                        .border(1.5.dp, GretaColors.warn.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Text("⚠", color = GretaColors.warn, fontSize = 16.sp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        _serverBreakout,
-                        color = GretaColors.warn,
-                        fontSize = 11.5.sp,
-                        lineHeight = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
+        // ── ФИКС 17.12.2026: ПРЕДУПРЕЖДЕНИЕ ПРОБОЯ УБРАНО ИЗ ДАЙДЖЕСТА ──
+        // ЗАКАЗЧИК: «Метка пробоя слишком быстро пересчитывается и
+        // меняется вывод — убрать из дайджеста предупреждение пробоя».
+        // Ни серверный breakout_text, ни локальный upcoming здесь
+        // больше не показываем (метка остаётся на графике).
+        // (удалён блок 1b: _serverBreakout + локальный fallback)
 
-        // ── 1b-old. ЛОКАЛЬНЫЙ ТЕКСТ (только если сервер не прислал) ──
-        // (оставлен как fallback)
-        if (_serverBreakout.isEmpty()) {
-        // Заказчик: «предупреждение о пробое выделить жёлтым».
-        // Берём ближайший будущий пробой (kind=breakout).
-        // ── ФИКС 15.12.2026: «ПРОБОЙ ЧЕРЕЗ 2 Д» — СЛИШКОМ ДАЛЕКО ──
-        // ЗАКАЗЧИК: «Дайджест - пробой через 2д что это значит?»
-        //
-        // БЫЛО: брали upcoming (активные якоря MTF) без фильтра по времени
-        //       → long-якорь (horizon 72ч) → «через 2 д», уверенность 23%.
-        //
-        // ДАШБОРД-ОРКЕСТРАТОР (forecast.py:2986) такие не показывает:
-        //       DISPLAY_MAX_HOURS = 6.0 → show=False, reason="too_far"
-        //
-        // СТАЛО: как в дашборде — показываем ТОЛЬКО если до пробоя ≤ 6 ч.
-        val _nowSB = app.lavina.greta.data.currentTimeMillis() / 1000L
-        val _nextBrk = upcoming
-            .filter { u -> u.kind.isEmpty() || u.kind == "breakout" }
-            .filter { u -> u.anchor > 0.0 && u.targetAt > 0L }
-            .filter { u ->
-                val _secsB = u.targetAt - _nowSB
-                _secsB in 0..(6 * 3600L)   // ≤ 6 часов (как DISPLAY_MAX_HOURS)
-            }
-            .minByOrNull { it.targetAt }
-        if (_nextBrk != null) {
-            item {
-                val _dirUp = _nextBrk.direction == "up"
-                val _nowS = app.lavina.greta.data.currentTimeMillis() / 1000L
-                val _secs = (_nextBrk.targetAt - _nowS).coerceAtLeast(0L)
-                val _when = when {
-                    _secs < 3600 -> "через ${(_secs / 60).coerceAtLeast(1)} мин"
-                    _secs < 86_400 -> "через ${_secs / 3600} ч"
-                    else -> "через ${_secs / 86_400} д"
-                }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(
-                            GretaColors.warn.copy(alpha = 0.12f),
-                            RoundedCornerShape(10.dp),
-                        )
-                        .border(
-                            1.5.dp,
-                            GretaColors.warn.copy(alpha = 0.85f),
-                            RoundedCornerShape(10.dp),
-                        )
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("⚠", color = GretaColors.warn, fontSize = 16.sp)
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "ВОЗМОЖЕН ПРОБОЙ ${if (_dirUp) "ВВЕРХ" else "ВНИЗ"}",
-                            color = GretaColors.warn,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.4.sp,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "уровень ${formatPrice(_nextBrk.triggerLevel)} · $_when · " +
-                                "уверенность ${(_nextBrk.probUp.let { if (_dirUp) it else 1.0 - it } * 100).toInt()}%",
-                            color = GretaColors.textDim,
-                            fontSize = 10.5.sp,
-                        )
-                    }
-                }
-            }
-        }
-
-        }  // end if (_serverBreakout.isEmpty())
 
         // ── 2. Две цифры ──
         item {
