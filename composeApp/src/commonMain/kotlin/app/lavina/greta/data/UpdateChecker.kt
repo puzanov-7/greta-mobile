@@ -40,8 +40,13 @@ class UpdateChecker(private val api: GretaApi) {
 
     /** Запрашивает версию с сервера. null — если сети нет (не ошибка). */
     suspend fun fetch(): VersionInfo? = runCatching {
+        // #E-325: КАНАЛ ОБНОВЛЕНИЯ. EN-сборка (флейвор directEn,
+        // BuildFlags.forceEn) запрашивает свои данные (GRETA-EN.apk и
+        // EN-контрольную сумму), RU — свои (GRETA.apk). Иначе EN-версия
+        // качала RU-APK и падала с «Контрольная сумма не совпала».
+        val _channel = if (app.lavina.greta.BuildFlags.forceEn) "en" else "ru"
         val text = api.httpClient
-            .get("${api.baseUrl}/api/mobile/version") {
+            .get("${api.baseUrl}/api/mobile/version?channel=$_channel") {
                 if (api.token.isNotEmpty()) header("Authorization", "Bearer ${api.token}")
             }
             .bodyAsText()
