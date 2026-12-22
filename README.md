@@ -13,8 +13,8 @@ market data and ML-based forecasts for gold (XAUUSDT) and Bitcoin (BTCUSDT).
 
 ## Download (English build)
 
-**Latest APK:**
-https://github.com/puzanov-7/greta-mobile/releases/latest/download/GRETA-EN.apk
+**English APK (pinned to the EN release):**
+https://github.com/puzanov-7/greta-mobile/releases/download/v3.19.19-en/GRETA-EN.apk
 
 ![QR](docs/qr-en-download.png)
 
