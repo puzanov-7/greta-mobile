@@ -20,7 +20,11 @@ import androidx.compose.runtime.setValue
 object L {
 
     /** Текущий язык (по умолчанию русский — как на сайте). */
-    var current: Strings.Lang by mutableStateOf(Strings.Lang.RU)
+    var current: Strings.Lang by mutableStateOf(
+        // #E-323: в английской сборке (флейвор directEn, BuildFlags.forceEn)
+        // язык по умолчанию — английский. В обычной — русский.
+        if (app.lavina.greta.BuildFlags.forceEn) Strings.Lang.EN else Strings.Lang.RU
+    )
         private set
 
     /** Колбэк сохранения выбора (подключается из App при старте). */

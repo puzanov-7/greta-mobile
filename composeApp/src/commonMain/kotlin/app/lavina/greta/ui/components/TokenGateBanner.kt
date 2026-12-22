@@ -84,7 +84,7 @@ fun TokenGateBanner(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Пополните токены для использования",
+                text = app.lavina.greta.i18n.L.t("Пополните токены для использования"),
                 color = GretaColors.err,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
@@ -93,7 +93,7 @@ fun TokenGateBanner(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Цены, новости и прогнозы недоступны без токенов",
+            text = app.lavina.greta.i18n.L.t("Цены, новости и прогнозы недоступны без токенов"),
             color = GretaColors.textDim,
             fontSize = 12.sp,
             textAlign = TextAlign.Center,
@@ -101,7 +101,7 @@ fun TokenGateBanner(
         if (onTopUpClick != null) {
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Открыть раздел токенов →",
+                text = app.lavina.greta.i18n.L.t("Открыть раздел токенов →"),
                 color = GretaColors.accent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -135,7 +135,7 @@ fun LowTokensHint(
         Text("⚠", color = GretaColors.warn, fontSize = 14.sp)
         Spacer(Modifier.width(8.dp))
         Text(
-            text = "Осталось $balance токенов — пополните заранее",
+            text = app.lavina.greta.i18n.L.t("Осталось $balance токенов — пополните заранее"),
             color = GretaColors.warn,
             fontSize = 12.sp,
         )

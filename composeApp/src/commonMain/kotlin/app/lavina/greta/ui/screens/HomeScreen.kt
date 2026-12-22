@@ -72,7 +72,7 @@ fun HomeScreen(
         }
 
         Text(
-            "АКТИВЫ",
+            app.lavina.greta.i18n.L.t("АКТИВЫ"),
             color = GretaColors.textDim,
             fontSize = 10.5.sp,
             letterSpacing = 1.2.sp,
@@ -100,19 +100,20 @@ fun HomeScreen(
 
 @Composable
 private fun AssetCard(a: AssetOverview, onClick: () -> Unit) {
-    // ── ЧЕСТНАЯ ОЦЕНКА ТОЧНОСТИ (10.12.2026) ────────────────
-    // 50% = монетка. Ниже — модель ХУЖЕ случайного выбора.
-    // Издержки 0.094% требуют точности ≥55% для прибыли.
+    // ── ОЦЕНКА ДОВЕРИЯ К ПРОГНОЗУ (не рекомендация к торговле) ──────────
+    // accuracy = доля угаданных направлений (hit-rate). 50% — базовая
+    // линия «как случайный выбор». Без торговых формулировок: это оценка
+    // ДОВЕРИЯ к сигналу, а не призыв покупать/продавать.
     val accPct = a.avgAccuracy * 100.0
     val accVerdict = when {
-        accPct >= 55.0 -> "лучше монетки"
-        accPct >= 50.0 -> "на уровне монетки"
-        else -> "хуже монетки"
+        accPct >= 55.0 -> app.lavina.greta.i18n.L.t("повышенное доверие")
+        accPct >= 50.0 -> app.lavina.greta.i18n.L.t("умеренное доверие")
+        else -> app.lavina.greta.i18n.L.t("низкое доверие")
     }
     val accTrust = when {
-        accPct >= 55.0 -> "есть эдж"
-        accPct >= 50.0 -> "случайность"
-        else -> "не торговать"
+        accPct >= 55.0 -> app.lavina.greta.i18n.L.t("доверие выше базового")
+        accPct >= 50.0 -> app.lavina.greta.i18n.L.t("на базовом уровне")
+        else -> app.lavina.greta.i18n.L.t("не выше базового")
     }
 val accColor = when {
         accPct >= 55 -> GretaColors.ok
@@ -150,7 +151,7 @@ val accColor = when {
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(2.dp))
-                Text("${a.models} моделей · средняя точность",
+                Text(app.lavina.greta.i18n.L.t("${a.models} моделей · доверие к прогнозу"),
                     color = GretaColors.textDim, fontSize = 11.sp)
             }
             Column(horizontalAlignment = Alignment.End) {

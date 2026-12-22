@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RUSTORE EDITION — для RuStore.
+
+  ПРИЧИНА (модерация RuStore, 21.12.2026):
+  REQUEST_INSTALL_PACKAGES запрещено магазином (пп. 2.14, 5.3, 6.3, 10.1
+  Правил модерации). Это разрешение нужно только сборке-«direct» (APK с
+  GitHub/сайта с автообновлением). RuStore-сборка обновляется САМИМ
+  магазином → разрешение и FileProvider для установки APK не нужны.
+
+  Механизм: main-манифест добавляет REQUEST_INSTALL_PACKAGES и FileProvider;
+  здесь мёржим с tools:node="remove" — как в play-флавoure.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- RuStore запрещает REQUEST_INSTALL_PACKAGES — убираем. -->
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+        tools:node="remove" />
+
+    <application>
+
+        <!-- FileProvider нужен только для установки APK (автообновление direct). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true"
+            tools:node="remove" />
+
+    </application>
+</manifest>

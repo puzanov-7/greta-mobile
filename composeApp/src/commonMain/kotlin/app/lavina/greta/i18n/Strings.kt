@@ -269,7 +269,9 @@ object Strings {
     /** Словарь для языка. */
     fun dict(lang: Lang): Map<String, String> = when (lang) {
         Lang.RU -> RU
-        Lang.EN -> EN
+        // #E-323: EN = базовый EN-словарь + EnStrings.MAP (RU→EN для
+        // строк, используемых через L.t("<русский текст>")).
+        Lang.EN -> EN + EnStrings.MAP
     }
 
     /** Размер словаря (для тестов полноты). */

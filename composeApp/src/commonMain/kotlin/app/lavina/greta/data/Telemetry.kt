@@ -38,7 +38,7 @@ class Telemetry(
             isDebug = isDebug,
         )
         sessionId = r
-        log("info", "App", "сессия $sessionId запущена ($appVersion/$build)")
+        log("info", "App", app.lavina.greta.i18n.L.t("сессия $sessionId запущена ($appVersion/$build)"))
     }
 
     /** Сердцебиение — раз в минуту, чтобы админка видела «онлайн». */

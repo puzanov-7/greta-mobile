@@ -118,11 +118,11 @@ object SignalConfig {
 
     /** Человеческое описание решения. */
     fun describe(decision: Decision): String = when (decision) {
-        Decision.STRONG -> "Сильный сигнал: основная модель + подтверждение"
-        Decision.NORMAL -> "Сигнал основной модели (без подтверждения)"
-        Decision.CONFLICT -> "Конфликт: модели смотрят в разные стороны"
-        Decision.WATCH -> "Наблюдение: сигнал слабый, не торгуем"
-        Decision.NONE -> "Нет конфигурации для актива"
+        Decision.STRONG -> app.lavina.greta.i18n.L.t("Сильный сигнал: основная модель + подтверждение")
+        Decision.NORMAL -> app.lavina.greta.i18n.L.t("Сигнал основной модели (без подтверждения)")
+        Decision.CONFLICT -> app.lavina.greta.i18n.L.t("Конфликт: модели смотрят в разные стороны")
+        Decision.WATCH -> app.lavina.greta.i18n.L.t("Наблюдение: сигнал слабый, не торгуем")
+        Decision.NONE -> app.lavina.greta.i18n.L.t("Нет конфигурации для актива")
     }
 
     // ── ПОРОГИ ДЛЯ ПРОБОЕВ (09.12.2026) ──────────────────────

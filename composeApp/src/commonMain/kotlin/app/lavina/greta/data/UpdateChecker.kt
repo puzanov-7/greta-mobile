@@ -77,8 +77,8 @@ class UpdateChecker(private val api: GretaApi) {
 
     /** Человекочитаемый размер APK. */
     fun prettySize(bytes: Long): String = when {
-        bytes >= 1_048_576 -> fmt("%.1f МБ", bytes / 1_048_576.0)
-        bytes >= 1024 -> fmt("%d КБ", bytes / 1024)
-        else -> "$bytes Б"
+        bytes >= 1_048_576 -> fmt(app.lavina.greta.i18n.L.t("%.1f МБ"), bytes / 1_048_576.0)
+        bytes >= 1024 -> fmt(app.lavina.greta.i18n.L.t("%d КБ"), bytes / 1024)
+        else -> app.lavina.greta.i18n.L.t("$bytes Б")
     }
 }

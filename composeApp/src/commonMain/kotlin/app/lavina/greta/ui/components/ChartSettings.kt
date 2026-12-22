@@ -49,9 +49,9 @@ data class ChartPreferences(
 )
 
 enum class ChartStyle(val label: String) {
-    Line("Линия"),
-    Area("Область"),
-    Candles("Свечи"),
+    Line(app.lavina.greta.i18n.L.t("Линия")),
+    Area(app.lavina.greta.i18n.L.t("Область")),
+    Candles(app.lavina.greta.i18n.L.t("Свечи")),
 }
 
 /**
@@ -73,13 +73,13 @@ fun ChartSettingsPanel(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Настройки графика",
+                app.lavina.greta.i18n.L.t("Настройки графика"),
                 color = GretaColors.text, fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.weight(1f))
             Text(
-                "Готово",
+                app.lavina.greta.i18n.L.t("Готово"),
                 color = GretaColors.accent, fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
@@ -90,7 +90,7 @@ fun ChartSettingsPanel(
         Spacer(Modifier.height(14.dp))
 
         // ── Тип графика ──
-        SettingLabel("Тип графика")
+        SettingLabel(app.lavina.greta.i18n.L.t("Тип графика"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ChartStyle.entries.forEach { st ->
                 val sel = prefs.style == st
@@ -124,9 +124,10 @@ fun ChartSettingsPanel(
         Spacer(Modifier.height(16.dp))
 
         // ── Интервал свечей по умолчанию ──
-        SettingLabel("Свечей на экране")
+        SettingLabel(app.lavina.greta.i18n.L.t("Свечей на экране"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(24, 48, 72, 120, 200).forEach { n ->
+            // #E-265: расширенный набор (до 1000 свечей — окно до месяца/года)
+            listOf(24, 48, 72, 120, 200, 400, 700, 1000).forEach { n ->
                 val sel = prefs.defaultWindow == n
                 Box(
                     Modifier
@@ -157,33 +158,33 @@ fun ChartSettingsPanel(
         Spacer(Modifier.height(16.dp))
 
         // ── Переключатели ──
-        SettingLabel("Отображение")
-        ToggleRow("Сетка", prefs.showGrid) {
+        SettingLabel(app.lavina.greta.i18n.L.t("Отображение"))
+        ToggleRow(app.lavina.greta.i18n.L.t("Сетка"), prefs.showGrid) {
             onChange(prefs.copy(showGrid = it))
         }
-        ToggleRow("Прогноз (линия)", prefs.showForecast) {
+        ToggleRow(app.lavina.greta.i18n.L.t("Прогноз (линия)"), prefs.showForecast) {
             onChange(prefs.copy(showForecast = it))
         }
-        ToggleRow("Коридор 95%", prefs.showForecastBand) {
+        ToggleRow(app.lavina.greta.i18n.L.t("Коридор 95%"), prefs.showForecastBand) {
             onChange(prefs.copy(showForecastBand = it))
         }
-        ToggleRow("Метки пробоя", prefs.showBreakouts) {
+        ToggleRow(app.lavina.greta.i18n.L.t("Метки пробоя"), prefs.showBreakouts) {
             onChange(prefs.copy(showBreakouts = it))
         }
-        ToggleRow("История пробоев", prefs.showHistory) {
+        ToggleRow(app.lavina.greta.i18n.L.t("История пробоев"), prefs.showHistory) {
             onChange(prefs.copy(showHistory = it))
         }
-        ToggleRow("Правая шкала цены", prefs.showRightAxis) {
+        ToggleRow(app.lavina.greta.i18n.L.t("Правая шкала цены"), prefs.showRightAxis) {
             onChange(prefs.copy(showRightAxis = it))
         }
-        ToggleRow("Объём", prefs.showVolume) {
+        ToggleRow(app.lavina.greta.i18n.L.t("Объём"), prefs.showVolume) {
             onChange(prefs.copy(showVolume = it))
         }
 
         Spacer(Modifier.height(10.dp))
         Text(
-            "Настройки сохраняются на устройстве и применяются " +
-                "к обоим активам.",
+            app.lavina.greta.i18n.L.t("Настройки сохраняются на устройстве и применяются ") +
+                app.lavina.greta.i18n.L.t("к обоим активам."),
             color = GretaColors.textDim, fontSize = 10.sp, lineHeight = 14.sp,
         )
     }

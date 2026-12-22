@@ -16,4 +16,6 @@ expect object BuildFlags {
     val selfUpdateEnabled: Boolean
     /** Покупка токенов за рубли (только direct) */
     val tokenPurchaseEnabled: Boolean
+    /** #E-323: принудительно английская версия приложения (флейвор directEn) */
+    val forceEn: Boolean
 }

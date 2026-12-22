@@ -38,7 +38,7 @@ fun PurchaseUnavailableScreen(
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            "ПОКУПКА ТОКЕНОВ",
+            app.lavina.greta.i18n.L.t("ПОКУПКА ТОКЕНОВ"),
             color = GretaColors.textDim,
             fontSize = 10.sp,
             letterSpacing = 2.sp,
@@ -63,7 +63,7 @@ fun PurchaseUnavailableScreen(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    "Покупка токенов в этой версии недоступна",
+                    app.lavina.greta.i18n.L.t("Покупка токенов в этой версии недоступна"),
                     color = GretaColors.warn,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
@@ -71,9 +71,9 @@ fun PurchaseUnavailableScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Версия из магазина приложений не поддерживает " +
-                        "покупку токенов. Скачайте версию с сайта " +
-                        "для полного функционала.",
+                    app.lavina.greta.i18n.L.t("Версия из магазина приложений не поддерживает ") +
+                        app.lavina.greta.i18n.L.t("покупку токенов. Скачайте версию с сайта ") +
+                        app.lavina.greta.i18n.L.t("для полного функционала."),
                     color = GretaColors.textDim,
                     fontSize = 11.5.sp,
                     lineHeight = 16.sp,
@@ -81,7 +81,7 @@ fun PurchaseUnavailableScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "www.квантъ.рф",
+                    app.lavina.greta.i18n.L.t("www.квантъ.рф"),
                     color = GretaColors.accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -92,7 +92,7 @@ fun PurchaseUnavailableScreen(
 
         Spacer(Modifier.height(24.dp))
         TextButton(onClick = onBack) {
-            Text("‹ Назад", color = GretaColors.accent, fontSize = 14.sp)
+            Text(app.lavina.greta.i18n.L.t("‹ Назад"), color = GretaColors.accent, fontSize = 14.sp)
         }
     }
 }

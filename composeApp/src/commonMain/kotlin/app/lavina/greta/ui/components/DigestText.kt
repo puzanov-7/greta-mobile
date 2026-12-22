@@ -1,6 +1,7 @@
 package app.lavina.greta.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,6 +9,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,12 +46,18 @@ fun DigestText(
     if (d.sections.isEmpty() && d.news.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) {
             Text(
-                "Дайджест формируется — обновите через минуту",
+                app.lavina.greta.i18n.L.t("Дайджест формируется — обновите через минуту"),
                 color = GretaColors.textDim,
                 fontSize = 13.sp,
             )
         }
         return
+    }
+
+    // #E-271: КЛИКАБЕЛЬНЫЕ НОВОСТИ — по тапу модальное окно с переводом.
+    var selectedNews by remember { mutableStateOf<app.lavina.greta.data.DigestNews?>(null) }
+    selectedNews?.let { n ->
+        NewNewsModal(n, onClose = { selectedNews = null })
     }
 
     LazyColumn(
@@ -58,7 +69,7 @@ fun DigestText(
         item {
             Column {
                 Text(
-                    d.headline.ifBlank { "Почему цена движется именно так — ${d.symbol}" },
+                    d.headline.ifBlank { app.lavina.greta.i18n.L.t("Почему цена движется именно так — ${d.symbol}") },
                     color = GretaColors.text,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -66,9 +77,9 @@ fun DigestText(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Дайджест обновляется каждые 15 минут" +
+                    app.lavina.greta.i18n.L.t("Дайджест обновляется каждые 15 минут") +
                         if (d.createdAt > 0) {
-                            " · сформирован ${formatTs(d.createdAt)} UTC"
+                            app.lavina.greta.i18n.L.t(" · сформирован ${formatTs(d.createdAt)} UTC")
                         } else "",
                     color = GretaColors.textDim,
                     fontSize = 9.5.sp,
@@ -93,7 +104,7 @@ fun DigestText(
                 val pUp = d.pUp
                 if (pUp != null) {
                     MetricCard(
-                        label = "P(рост)",
+                        label = app.lavina.greta.i18n.L.t("P(рост)"),
                         value = "${(pUp * 100).toInt()}%",
                         color = when {
                             pUp >= 0.55 -> GretaColors.ok
@@ -105,12 +116,14 @@ fun DigestText(
                 }
                 val sent = d.sentiment
                 if (sent != null) {
+                    // #E-271: цвет сентимента по ЗНАКУ (не серый):
+                    // >0 — зелёный, <0 — красный, ровно 0 — серый.
                     MetricCard(
-                        label = "Сентимент",
+                        label = app.lavina.greta.i18n.L.t("Сентимент"),
                         value = String.format("%.2f", sent),
                         color = when {
-                            sent > 0.15 -> GretaColors.ok
-                            sent < -0.15 -> GretaColors.err
+                            sent > 0.0 -> GretaColors.ok
+                            sent < 0.0 -> GretaColors.err
                             else -> GretaColors.textDim
                         },
                         modifier = Modifier.weight(1f),
@@ -134,7 +147,7 @@ fun DigestText(
         if (d.news.isNotEmpty()) {
             item {
                 Text(
-                    "Новости, формирующие сентимент",
+                    app.lavina.greta.i18n.L.t("Новости, формирующие сентимент"),
                     color = GretaColors.text,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -151,6 +164,9 @@ fun DigestText(
                     Modifier
                         .fillMaxWidth()
                         .background(GretaColors.surface, RoundedCornerShape(8.dp))
+                        .then(
+                            Modifier.clickable { selectedNews = n }
+                        )
                         .padding(9.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -192,8 +208,8 @@ fun DigestText(
         item {
             Text(
                 d.note.ifBlank {
-                    "Дайджест обновляется каждые 15 минут. " +
-                        "Не является инвестиционной рекомендацией."
+                    app.lavina.greta.i18n.L.t("Дайджест обновляется каждые 15 минут. ") +
+                        app.lavina.greta.i18n.L.t("Не является инвестиционной рекомендацией.")
                 },
                 color = GretaColors.textDim.copy(alpha = 0.65f),
                 fontSize = 9.5.sp,
@@ -265,4 +281,73 @@ private fun SectionCard(title: String, text: String, tint: Color) {
 private fun formatPrice(v: Double): String {
     val s = "%,.2f".format(v)
     return s.replace(",", " ")
+}
+
+/**
+ * #E-271: МОДАЛЬНОЕ ОКНО НОВОСТИ (по клику на заголовок).
+ * Показывает переведённый на русский заголовок + оригинал + источник,
+ * балл сентимента (цвет по знаку) и время.
+ */
+@Composable
+private fun NewNewsModal(n: app.lavina.greta.data.DigestNews, onClose: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = GretaColors.surface,
+        title = {
+            Text(
+                app.lavina.greta.i18n.L.t("Новость"),
+                color = GretaColors.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column {
+                // Заголовок переведённый (ru), если есть
+                Text(
+                    n.title.ifBlank { n.original },
+                    color = GretaColors.text,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                // Оригинал (en) — мелким серым, если отличается
+                if (n.original.isNotBlank() && n.original != n.title) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        n.original,
+                        color = GretaColors.textDim.copy(alpha = 0.7f),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val sc = n.score ?: 0.0
+                    val col = when {
+                        sc > 0.0 -> GretaColors.ok
+                        sc < 0.0 -> GretaColors.err
+                        else -> GretaColors.textDim
+                    }
+                    Box(Modifier.size(7.dp).background(col, RoundedCornerShape(50)))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        String.format(app.lavina.greta.i18n.L.t("сентимент %.2f"), sc),
+                        color = col,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (n.source.isNotBlank()) {
+                        Spacer(Modifier.width(8.dp))
+                        Text("· ${n.source}", color = GretaColors.textDim, fontSize = 10.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onClose) {
+                Text(app.lavina.greta.i18n.L.t("Закрыть"), color = GretaColors.accent)
+            }
+        },
+    )
 }

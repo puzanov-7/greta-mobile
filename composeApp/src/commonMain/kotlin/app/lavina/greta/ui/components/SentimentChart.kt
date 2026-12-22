@@ -53,33 +53,19 @@ fun SentimentChart(
     // СРЕДНЕЕ (окно = 15% точек, от 3 до 9, взвешено по news).
     // Приложение показывало сырое значение → цифры не совпадали
     // (±0.05 и больше). Формула повторена 1:1.
-    val sorted = remember(points) {
-        val raw = points.sortedBy { it.t }
-        if (raw.size < 3) return@remember raw
-        val n = raw.size
-        var win = maxOf(3, minOf(9, kotlin.math.round(n * 0.15f).toInt()))
-        if (win % 2 == 0) win += 1
-        val half = win / 2
-        val out = ArrayList<app.lavina.greta.data.SentimentPoint>(n)
-        for (i in 0 until n) {
-            val lo = maxOf(0, i - half)
-            val hi = minOf(n, i + half + 1)
-            var sw = 0.0
-            var acc = 0.0
-            for (j in lo until hi) {
-                // news = вес точки (сколько новостей в окне)
-                val w = raw[j].news.coerceAtLeast(1).toDouble()
-                acc += raw[j].score * w
-                sw += w
-            }
-            val sm = if (sw > 0) acc / sw else raw[i].score
-            out.add(raw[i].copy(score = sm.coerceIn(-1.0, 1.0)))
-        }
-        out
-    }
+    // ── #E-264: СГЛАЖИВАНИЕ = ТОЧНО КАК НА СЕРВЕРЕ (MA8) ──────────
+    // На сервере (dashboard.py render_news) линия сентимента — это
+    // ПРОСТОЕ скользящее среднее MA(=min(8, max(2, n/20))) по СЫРЫМ
+    // score, БЕЗ весов по news. Раньше приложение считало
+    // ВЗВЕШЕННОЕ по news среднее с окном ≤9 → кривые расходились.
+    // Теперь формула 1:1 с сервером → линии совпадают.
+    // #E-272: УСРЕДНЯЮЩАЯ ЛИНИЯ (MA) УДАЛЕНА — и в приложении, и на сервере
+    // (по требованию заказчика). График = СЫРЫЕ точки сентимента, как на
+    // сайте: линия по знаку + точки новостей.
+    val sorted = remember(points) { points.sortedBy { it.t } }
     if (sorted.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) {
-            Text("Нет данных сентимента", color = GretaColors.textDim, fontSize = 13.sp)
+            Text(app.lavina.greta.i18n.L.t("Нет данных сентимента"), color = GretaColors.textDim, fontSize = 13.sp)
         }
         return
     }
@@ -98,9 +84,9 @@ fun SentimentChart(
     val lastScore = rawLast
     val avg = sorted.takeLast(20).map { it.score }.average()
     val tone = when {
-        avg > 0.15 -> "позитивный"
-        avg < -0.15 -> "негативный"
-        else -> "нейтральный"
+        avg > 0.15 -> app.lavina.greta.i18n.L.t("позитивный")
+        avg < -0.15 -> app.lavina.greta.i18n.L.t("негативный")
+        else -> app.lavina.greta.i18n.L.t("нейтральный")
     }
     val toneColor = when {
         avg > 0.15 -> GretaColors.sentimentPos
@@ -113,10 +99,10 @@ fun SentimentChart(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Фон рынка: ", color = GretaColors.textDim, fontSize = 11.sp)
+            Text(app.lavina.greta.i18n.L.t("Фон рынка: "), color = GretaColors.textDim, fontSize = 11.sp)
             Text(tone, color = toneColor, fontSize = 11.sp)
             Spacer(Modifier.width(12.dp))
-            Text("сейчас ${fmt("%.2f", lastScore)}",
+            Text(app.lavina.greta.i18n.L.t("сейчас ") + fmt("%.2f", lastScore),
                 color = GretaColors.text, fontSize = 11.sp)
         }
         Canvas(
@@ -166,9 +152,27 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSentiment(
     // zoom/shift восстанавливаются из rememberSaveable и могут
     // оказаться за пределами допустимого (например, zoom=0.01 →
     // n/zoom > n, или zoom=999 → 0 точек). Зажимаем явно.
-    val safeZoom = zoom.coerceIn(0.5f, 50f)
+    // ── #E-273: ОКНО КАК НА СЕРВЕРЕ — ПОСЛЕДНИЕ 24 ЧАСА ────────────
+    // Сервер (render_news) по умолчанию показывает 24ч (автодиапазон
+    // от последней точки). Приложение же рисовало ВСЕ 1074 точки
+    // (неделя+) → на узком экране слипались в кашу. Теперь по
+    // умолчанию — последние 24 часа (как сайт). zoom=1 → 24ч,
+    // zoom<1 → меньше, zoom>1 → больше (до всей истории).
+    val safeZoom = zoom.coerceIn(0.1f, 50f)
     val safeShift = shift.coerceIn(0f, 1f)
-    val visible = (n / safeZoom).toInt().coerceIn(minVisible, n)
+    val lastT = all.last().t
+    val dayAgo = lastT - 24L * 3600L
+    // сколько точек в 24ч:
+    var i24 = 0
+    for (i in n - 1 downTo 0) {
+        if (all[i].t >= dayAgo) i24 = n - i else break
+    }
+    val weekOrMore = (n - i24).coerceAtLeast(i24)
+    val visible = when {
+        safeZoom > 1.0f -> (i24 * safeZoom.toInt()).coerceIn(minVisible, n)
+        safeZoom < 1.0f -> (i24 * safeZoom).toInt().coerceIn(minVisible, n)
+        else -> i24.coerceIn(minVisible, n)
+    }
     val maxStart = (n - visible).coerceAtLeast(0)
     val start = (maxStart * (1f - safeShift)).toInt().coerceIn(0, maxStart)
     // Дополнительная страховка: конец не должен выйти за размер.
@@ -180,7 +184,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSentiment(
     // tSpan стал бы 1.0 и линия сжалась бы в точку. Явно
     // раздвигаем на период корзины (15 минут) — линия видна.
     val tMin = vis.first().t.toDouble()
-    val _tMaxRaw = vis.last().t.toDouble()
+    // #E-274: tMax учитывает и news — время публикации новостей
+    // (22:24) БЫВАЕТ ПОЗЖЕ последней точки sentiment_series
+    // (шаг = 15 мин) → news выпадали из окна и точки не рисовались.
+    val _lastPointT = vis.last().t
+    val _lastNewsT = news.filter { it.t >= tMin.toLong() }.maxOfOrNull { it.t } ?: 0L
+    val _tMaxRaw = (maxOf(_lastPointT, _lastNewsT)).toDouble()
     val tMax = if (_tMaxRaw - tMin < 60.0) tMin + 900.0 else _tMaxRaw
     val tSpan = (tMax - tMin).coerceAtLeast(1.0)
     fun xOf(t: Long) = padL + ((t - tMin) / tSpan).toFloat() * w
@@ -281,75 +290,26 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSentiment(
     // новостей много: показываем только окна с СИЛЬНЫМ сдвигом
     // ИЛИ с большим количеством новостей.
     // vis — видимый срез точек (уже содержит t/score/news).
-    val visPoints = vis.filter { p -> p.news > 0 }
-    // ── ПОКАЗЫВАТЬ И ПОЛОЖИТЕЛЬНЫЕ, И ОТРИЦАТЕЛЬНЫЕ (10.12.2026)
-    // БАГ: брали top-40 по news → у негативных news=195,
-    // у позитивных 8-25 → в топе были ТОЛЬКО красные точки
-    // (+0 / −40 при 63 положительных на сервере).
-    //
-    // ТЕПЕРЬ: делим пополам — до 20 положительных и до 20
-    // отрицательных. Внутри каждой группы — по |score|
-    // (самые сильные новости) и свежести.
-    // ── ПОКАЗЫВАТЬ ВСЕ ТОЧКИ (12.12.2026) ─────────────────────────
-    // ЗАКАЗЧИК: «мало точек проверенных новостей».
-    //
-    // БЫЛО: лимит 40 (20 положительных + 20 отрицательных).
-    //   При 490 точках на графике было видно только 40.
-    //
-    // СТАЛО: до 150 точек. Если больше — взвешенная прорежка:
-    //   сохраняем самые сильные сигналы (|score|) + равномерно
-    //   распределённые по времени, чтобы график не был пустым.
-    val drawNews = if (visPoints.size <= 150) {
-        visPoints.sortedBy { it.t }
-    } else {
-        // Прорежка: берём каждый N-й по времени (сохраняет равномерность),
-        // плюс самые сильные по |score|.
-        val step = kotlin.math.ceil(visPoints.size / 130.0).toInt().coerceAtLeast(1)
-        val even = visPoints.filterIndexed { i, _ -> i % step == 0 }
-        val strongest = visPoints
-            .sortedByDescending { kotlin.math.abs(it.score) }
-            .take(20)
-        (even + strongest).distinctBy { it.t }.sortedBy { it.t }.take(150)
-    }
-    for (p in drawNews) {
-        val x = xOf(p.t)
-        val yLine = yOf(p.score)
+    // ── #E-273: ТОЧКИ НОВОСТЕЙ — КАК НА СЕРВЕРЕ ────────────────
+    // На сервере (dashboard.render_news) точки «Новости» — это
+    // ОТДЕЛЬНЫЕ СТАТЬИ (get_news_with_sentiment): их score (балл
+    // новости), marker size=10, цвет по знаку, белая обводка.
+    // Раньше приложение брало точки из `points` (с news>0) —
+    // это агрегированный series → слипались и не совпадали.
+    // Теперь — берём `news` (статьи) в видимом окне.
+    val visibleNews = news.filter { it.t in tMin.toLong()..tMax.toLong() }
+    for (n in visibleNews) {
+        val x = xOf(n.t)
+        val y = yOf(n.score)
         val col = when {
-            p.score > 0.02 -> Color(0xFF2ECC71)
-            p.score < -0.02 -> Color(0xFFE74C3C)
-            else -> Color(0xFF8B95A7)
+            n.score > 0.02 -> Color(0xFF34D399)   // как сервер #34d399
+            n.score < -0.02 -> Color(0xFFF87171)  // #f87171
+            else -> Color(0xFF8FA6BD)             // #8fa6bd
         }
-        // ── СМЕЩЕНИЕ ОТ ЛИНИИ (10.12.2026) ───────────────────
-        // БАГ: точки рисовались ровно на линии, перекрывая её.
-        // Заказчик: «должны быть выше или ниже».
-        //
-        // Смещение по знаку score:
-        //   > +0.02 → выше линии (вверх, «хорошая новость»)
-        //   < −0.02 → ниже линии (вниз, «плохая новость»)
-        //   нейтрально → чуть выше
-        // Величина 10-14 px — точки не сливаются с линией.
-        // ── РАЗМЕР = ВЕС (12.12.2026) ────────────────────────
-        // news: 1..300+ → радиус 3..11 px (пропорционально).
-        // Как в дашборде: больше новостей = крупнее точка.
-        val sz = (3.0f + (p.news.coerceIn(1, 300) / 300f) * 8.0f)
-        val offsetPx = when {
-            p.score > 0.02 -> -(sz + 8f)   // вверх (Y растёт вниз)
-            p.score < -0.02 -> (sz + 8f)   // вниз
-            else -> -(sz + 5f)
-        }
-        val y = yLine + offsetPx
-
-        // Тонкая вертикальная «ножка» от линии к точке —
-        // видно, к какой точке графика относится новость.
-        drawLine(
-            color = col.copy(alpha = 0.35f),
-            start = Offset(x, yLine),
-            end = Offset(x, y - if (offsetPx < 0) -sz else sz),
-            strokeWidth = 1f,
-        )
-        // Сама точка
-        drawCircle(Color.White.copy(alpha = 0.30f), sz + 1.2f, Offset(x, y))
-        drawCircle(col, sz, Offset(x, y))
+        // размер 10 (как сервер) + белая обводка 1px
+        val r = 5f
+        drawCircle(Color.White.copy(alpha = 0.25f), r + 1.0f, Offset(x, y))
+        drawCircle(col, r, Offset(x, y))
     }
 
     // подписи времени

@@ -64,7 +64,7 @@ fun GretaTitle(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
             Text(
-                text = "ГРЭТА",
+                text = app.lavina.greta.i18n.L.t("ГРЭТА"),
                 color = Color.White,
                 fontSize = fontSize.sp,
                 fontWeight = FontWeight.Bold,

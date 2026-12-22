@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -120,7 +121,7 @@ fun PriceChart(
 
     if (all.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) {
-            Text("Нет данных", color = GretaColors.textDim, fontSize = 13.sp)
+            Text(app.lavina.greta.i18n.L.t("Нет данных"), color = GretaColors.textDim, fontSize = 13.sp)
         }
         return
     }
@@ -139,10 +140,18 @@ fun PriceChart(
     //   1d  → 14 свечей (14 дней) — метка 6ч = 1.8% ширины;
     //   4h  → 30 свечей (5 суток) — метка 6ч = 1.7%;
     //   1h и ниже — как раньше (prefs.defaultWindow).
+    // #E-265: единая таблица окна по ТФ (в СВЕЧАХ этого ТФ), чтобы
+    // на всех таймфреймах масштаб был сопоставим по времени:
+    //   1m → 90 (1.5ч) · 5m → 90 (7.5ч) · 15m → 72 (18ч)
+    //   1h → 72 (3д)  · 4h → 30 (5д)   · 1d → 14 (14д)
     val _tfWindow = when (timeframe.lowercase()) {
-        "1d" -> 14
-        "4h" -> 30
-        else -> prefs.defaultWindow
+        "1m"  -> 90
+        "5m"  -> 90
+        "15m" -> 72
+        "1h"  -> 72
+        "4h"  -> 30
+        "1d"  -> 14
+        else  -> prefs.defaultWindow
     }
     val defaultWindow = remember(all.size, _tfWindow) {
         all.size.coerceAtMost(_tfWindow).coerceAtLeast(12)
@@ -199,12 +208,21 @@ fun PriceChart(
     // последние свечи + ~8 точек прогноза + правое поле 22%.
     val assetKey = remember { all.firstOrNull()?.t ?: 0L }
     var autoScaled by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(all.size, predictions.size, assetKey) {
-        if (autoScaled || all.isEmpty()) return@LaunchedEffect
+    // #E-265: ключ + timeframe — при смене ТФ окно пересчитывается заново
+    var _autoKey by remember { mutableStateOf("") }
+    LaunchedEffect(all.size, predictions.size, assetKey, timeframe) {
+        val k = "$assetKey|$timeframe"
+        if (_autoKey == k || all.isEmpty()) return@LaunchedEffect
+        _autoKey = k
+        autoScaled = true
+        if (all.isEmpty()) return@LaunchedEffect
         // сколько точек прогноза отрисовать впритык
         val fcCount = predictions.size.coerceIn(0, 12)
-        // 72 свечи — база, но не меньше 40 и не больше всех
-        val base = prefs.defaultWindow.coerceIn(24, 240)
+        // #E-265: база = окно ЭТОГО ТФ (defaultWindow уже учитывает
+        // timeframe: 1m→90, 1h→72, 4h→30, 1d→14). Раньше здесь было
+        // prefs.defaultWindow (125) одинаково для всех ТФ → на 1m и 1d
+        // автомасштаб был «непрошенным».
+        val base = defaultWindow.coerceIn(12, 240)
         // Прогноз + поле = примерно 20% экрана
         val target = (base * 0.88f).roundToInt()
             .coerceIn(20, all.size.coerceAtLeast(20))
@@ -319,8 +337,8 @@ fun PriceChart(
                 if (_pts.isNotEmpty() && _anchorT > 0L) {
                     val _horizonH = (_rescaled.lastOrNull()?.t?.minus(_anchorT) ?: 0L) / 3600L
                     app.lavina.greta.data.GretaLog.info(
-                        "fc-tf: step=${_tfStep}с (${_tfStep/3600}ч) → горизонт ${_horizonH}ч, " +
-                        "точек=${_rescaled.size}"
+                        app.lavina.greta.i18n.L.t("fc-tf: step=${_tfStep}с (${_tfStep/3600}ч) → горизонт ${_horizonH}ч, ") +
+                        app.lavina.greta.i18n.L.t("точек=${_rescaled.size}")
                     )
                 }
                 val _withStart = if (_anchorT > 0L && _anchorP > 0.0 &&
@@ -328,7 +346,7 @@ fun PriceChart(
                     listOf(FcPoint(_anchorT, _anchorP, _anchorP, _anchorP)) + _rescaled
                 } else _rescaled
                 app.lavina.greta.data.GretaLog.info(
-                    "fc: из serverBand (${_withStart.size} точек, anchor=${_anchorP}, " +
+                    app.lavina.greta.i18n.L.t("fc: из serverBand (${_withStart.size} точек, anchor=${_anchorP}, ") +
                     "start_t=${_withStart.first().t}, last=${_withStart.last().t})"
                 )
                 _withStart
@@ -629,7 +647,7 @@ fun PriceChart(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Text(
-                    "← прошлое",
+                    app.lavina.greta.i18n.L.t("← прошлое"),
                     color = GretaColors.textDim,
                     fontSize = 9.5.sp,
                 )
@@ -1200,8 +1218,8 @@ private fun DrawScope.drawPrice(
     // диапазона не обрезаются). yScale < 1 — «уже»: детализация.
     // Паддинг тоже масштабируется, чтобы крайние точки не
     // прилипали к рамке.
-    val _yPadFactor = (0.06 * yScale.coerceIn(0.1f, 20f)).toDouble()
-    val _yWiden = yScale.coerceIn(0.1f, 20f).toDouble()
+    val _yPadFactor = (0.06 * yScale.coerceIn(0.05f, 100f)).toDouble()  // #E-265
+    val _yWiden = yScale.coerceIn(0.05f, 100f).toDouble()  // #E-265
     val _yCenter = (yMax + yMin) / 2.0
     val _yHalf = (_ySpan / 2.0) * _yWiden
     val yLo = _yCenter - _yHalf
@@ -1657,6 +1675,12 @@ private fun DrawScope.drawPrice(
         val _histWinHi = vis.last().t + 72 * 3600L
         if (h.at < _histWinLo || h.at > _histWinHi) continue
         if (h.price <= 0.0) continue
+        // #E-282: «ИСТОРИЯ» ДОЛЖНА БЫТЬ В ПРОШЛОМ. Записи, у которых
+        // at (target_at) ещё в БУДУЩЕМ относительно последней свечи,
+        // не рисуем: на скриншоте такой якорь висел справа как старая
+        // метка (resolved_at стоял раньше target_at — артефакт dev-копии).
+        val _lastCandleT = visCore.lastOrNull()?.t ?: all.lastOrNull()?.t ?: 0L
+        if (_lastCandleT > 0L && h.at > _lastCandleT) continue
         // ── ЦВЕТ МЕТКИ = РЕАЛЬНОЕ ДВИЖЕНИЕ ЦЕНЫ (10.12.2026) ──
         // ЗАКАЗЧИК:
         //   • «самая старая метка должна быть зелёной — там был
@@ -1693,7 +1717,13 @@ private fun DrawScope.drawPrice(
         // в данных и используются ТОЛЬКО для расчётов и
         // калибровки модели, но не для визуализации.
         val sx = xOf(h.at)
-        val sy = yOf(h.price)
+        // #E-282: Y = ФАКТИЧЕСКАЯ ЦЕНА СВЕЧИ В МОМЕНТ h.at (ближайшая
+        // свеча), а не anchor_price. Было: anchor_price не совпадал с
+        // реальной ценой на графике (разница до ~1000$ / 2.5%) →
+        // метка «висела в воздухе» в неправильных координатах.
+        val _nearCandle = all.minByOrNull { kotlin.math.abs(it.t - h.at) }
+        val _histY = if (_nearCandle != null && _nearCandle.c > 0.0) _nearCandle.c else h.price
+        val sy = yOf(_histY)
         // ── ЕДИНЫЙ РАЗМЕР ДЛЯ ПРОШЛЫХ МЕТОК (10.12.2026) ────
         // Заказчик: «все старые треугольники (в прошлом)
         // должны быть одного размера». 6f = как у активных.
@@ -1787,6 +1817,15 @@ private fun DrawScope.drawPrice(
             .filter { u -> u.anchor > 0.0 && u.targetAt > 0L }
             .filter { u -> (u.targetAt - nowSec0) in -900L.._MAX_H }
             .filter { u -> (u.confidence ?: 0.0) >= 0.20 }
+            // #E-280: СИНХРОНИЗАЦИЯ С САЙТОМ — показывать будущий пробой
+            // только когда оркестратор дал show=true, т.е. направленная
+            // вероятность ВЫШЕ 51% (или НИЖЕ 49% = уверенный вниз).
+            // БАГ: приложение рисовало метку при prob_up=0.492 (шум),
+            // а дашборд (get_breakout_decision, threshold 51%) — нет.
+            .filter { u ->
+                val p = u.probUp
+                p > 0.51 || p < 0.49
+            }
             .sortedBy { it.targetAt }
         val _dedupUpcoming = _allUpcoming.firstOrNull { u ->
             // Актуальный = в будущем ИЛИ в текущем окне
@@ -1825,6 +1864,45 @@ private fun DrawScope.drawPrice(
             }
             tri.close()
             drawPath(tri, col.copy(alpha = _alpha))
+
+            // ── #E-323: ПОДПИСЬ У ЛЕВОЙ ЦЕНОВОЙ ШКАЛЫ (как на сайте) ──
+            // Формат сайта: «▲55% ~2ч» (направление + вероятность + время
+            // до пробоя). Число — вероятность НАПРАВЛЕНИЯ:
+            //   up  → prob_up,   down → 1 - prob_up  (clamp 10..90).
+            // Время до target_at — как в chart_service:
+            //   < 1ч → «Nм»;  < 6ч → «N.5ч»;  иначе «Nч».
+            try {
+                val _p = if (up) u.probUp else (1.0 - u.probUp)
+                val _pct = ((_p * 100.0).roundToInt()).coerceIn(10, 90)
+                val _dsec = (u.targetAt - nowSec0).toDouble()
+                val _hh = _dsec / 3600.0
+                val _hshort = when {
+                    _hh < 1.0 -> app.lavina.greta.i18n.L.t("${maxOf(1, (_hh * 60.0).roundToInt())}м")
+                    _hh < 6.0 -> {
+                        val half = (Math.round(_hh * 2.0) / 2.0)
+                        if (half == half.toLong().toDouble()) app.lavina.greta.i18n.L.t("${half.toLong()}ч") else app.lavina.greta.i18n.L.t("${half}ч")
+                    }
+                    else -> app.lavina.greta.i18n.L.t("${_hh.roundToInt()}ч")
+                }
+                val _mark2 = if (up) "▲" else "▼"
+                val _label = "$_mark2$_pct% ~$_hshort"
+                val lt = measurer.measure(
+                    _label,
+                    TextStyle(color = col, fontSize = 9.sp,
+                              fontWeight = FontWeight.SemiBold)
+                )
+                // Прижимаем к левой шкале (x=2f) по вертикали — к цене метки.
+                val _ly = (y - lt.size.height / 2f).coerceIn(padT, padT + h - lt.size.height)
+                // Подложка для читаемости на сетке.
+                drawRect(
+                    color = Color(0xD90A1018),
+                    topLeft = Offset(1f, _ly - 1f),
+                    size = Size(lt.size.width + 4f, lt.size.height + 2f)
+                )
+                drawText(lt, topLeft = Offset(2f, _ly))
+            } catch (_ce: Throwable) {
+                // подпись — необязательный элемент, не ломаем отрисовку
+            }
         }
     }
 
@@ -1955,9 +2033,9 @@ private fun DrawScope.drawPrice(
 // ── форматирование ────────────────────────────────────────────────
 
 fun fmtVol(v: Double): String = when {
-    v >= 1_000_000_000 -> fmt("%.2f млрд", v / 1_000_000_000)
-    v >= 1_000_000 -> fmt("%.2f млн", v / 1_000_000)
-    v >= 1000 -> fmt("%.1f тыс.", v / 1000)
+    v >= 1_000_000_000 -> fmt(app.lavina.greta.i18n.L.t("%.2f млрд"), v / 1_000_000_000)
+    v >= 1_000_000 -> fmt(app.lavina.greta.i18n.L.t("%.2f млн"), v / 1_000_000)
+    v >= 1000 -> fmt(app.lavina.greta.i18n.L.t("%.1f тыс."), v / 1000)
     else -> fmt("%.0f", v)
 }
 
@@ -1986,12 +2064,12 @@ private fun etaShort(targetAt: Long): String {
     val dsec = (targetAt - nowSec).coerceAtLeast(0L)
     val hh = dsec / 3600.0
     return when {
-        hh < 1.0 -> "${maxOf(1, (hh * 60).toInt())}м"
+        hh < 1.0 -> app.lavina.greta.i18n.L.t("${maxOf(1, (hh * 60).toInt())}м")
         hh < 6.0 -> {
             val half = (kotlin.math.round(hh * 2) / 2.0)
-            if (half % 1.0 == 0.0) "${half.toInt()}ч" else "${half}ч"
+            if (half % 1.0 == 0.0) app.lavina.greta.i18n.L.t("${half.toInt()}ч") else app.lavina.greta.i18n.L.t("${half}ч")
         }
-        else -> "${kotlin.math.round(hh)}ч"
+        else -> app.lavina.greta.i18n.L.t("${kotlin.math.round(hh)}ч")
     }
 }
 

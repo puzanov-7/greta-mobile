@@ -79,14 +79,14 @@ fun PromoCodeScreen(
                 Text("←", fontSize = 20.sp, color = GretaColors.accent)
             }
             Text(
-                "Ввод промокода",
+                app.lavina.greta.i18n.L.t("Ввод промокода"),
                 fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 color = GretaColors.text,
             )
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "Баланс: ${formatPromoThousands(balance)} токенов",
+            app.lavina.greta.i18n.L.t("Баланс: ${formatPromoThousands(balance)} токенов"),
             fontSize = 13.sp, color = GretaColors.textDim,
         )
         Spacer(Modifier.height(24.dp))
@@ -104,19 +104,19 @@ fun PromoCodeScreen(
                     Text("✅", fontSize = 32.sp)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Код активирован!",
+                        app.lavina.greta.i18n.L.t("Код активирован!"),
                         color = GretaColors.ok, fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "+${formatPromoThousands(success!!)} токенов",
+                        app.lavina.greta.i18n.L.t("+${formatPromoThousands(success!!)} токенов"),
                         color = GretaColors.ok, fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "Новый баланс: ${formatPromoThousands(balance)}",
+                        app.lavina.greta.i18n.L.t("Новый баланс: ${formatPromoThousands(balance)}"),
                         color = GretaColors.textDim, fontSize = 12.sp,
                     )
                 }
@@ -127,7 +127,7 @@ fun PromoCodeScreen(
                 modifier = Modifier.fillMaxWidth().height(46.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = GretaColors.ok),
             ) {
-                Text("Понятно", fontWeight = FontWeight.Bold, color = GretaColors.bg)
+                Text(app.lavina.greta.i18n.L.t("Понятно"), fontWeight = FontWeight.Bold, color = GretaColors.bg)
             }
             return@Column
         }
@@ -141,19 +141,19 @@ fun PromoCodeScreen(
         ) {
             Column {
                 Text(
-                    "ГДЕ ВЗЯТЬ КОД",
+                    app.lavina.greta.i18n.L.t("ГДЕ ВЗЯТЬ КОД"),
                     color = GretaColors.textDim, fontSize = 10.sp,
                     letterSpacing = 1.sp, fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Код выдаётся после оплаты в ВКонтакте, " +
-                        "Одноклассниках или на сайте ГРЭТА.",
+                    app.lavina.greta.i18n.L.t("Код выдаётся после оплаты в ВКонтакте, ") +
+                        app.lavina.greta.i18n.L.t("Одноклассниках или на сайте ГРЭТА."),
                     color = GretaColors.text, fontSize = 12.sp, lineHeight = 17.sp,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Формат: GRETA-XXXX-XXXX",
+                    app.lavina.greta.i18n.L.t("Формат: GRETA-XXXX-XXXX"),
                     color = GretaColors.accent, fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                 )
@@ -163,7 +163,7 @@ fun PromoCodeScreen(
 
         // ── ПОЛЕ ВВОДА ──
         Text(
-            "ПРОМОКОД",
+            app.lavina.greta.i18n.L.t("ПРОМОКОД"),
             color = GretaColors.textDim, fontSize = 10.sp,
             letterSpacing = 1.sp, fontWeight = FontWeight.Bold,
         )
@@ -230,14 +230,14 @@ fun PromoCodeScreen(
                 },
                 contentPadding = PaddingValues(0.dp),
             ) {
-                Text("📋 Вставить", color = GretaColors.accent, fontSize = 12.sp)
+                Text(app.lavina.greta.i18n.L.t("📋 Вставить"), color = GretaColors.accent, fontSize = 12.sp)
             }
             if (code.isNotEmpty()) {
                 TextButton(
                     onClick = { code = "" },
                     contentPadding = PaddingValues(0.dp),
                 ) {
-                    Text("✕ Очистить", color = GretaColors.textDim, fontSize = 12.sp)
+                    Text(app.lavina.greta.i18n.L.t("✕ Очистить"), color = GretaColors.textDim, fontSize = 12.sp)
                 }
             }
         }
@@ -252,7 +252,7 @@ fun PromoCodeScreen(
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Проверяю код…", color = GretaColors.textDim, fontSize = 12.sp)
+                Text(app.lavina.greta.i18n.L.t("Проверяю код…"), color = GretaColors.textDim, fontSize = 12.sp)
             }
         }
 
@@ -269,12 +269,12 @@ fun PromoCodeScreen(
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(
-                            "Код действителен",
+                            app.lavina.greta.i18n.L.t("Код действителен"),
                             color = GretaColors.ok, fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            "Получите ${formatPromoThousands(tokens)} токенов",
+                            app.lavina.greta.i18n.L.t("Получите ${formatPromoThousands(tokens)} токенов"),
                             color = GretaColors.text, fontSize = 11.sp,
                         )
                     }
@@ -327,7 +327,7 @@ fun PromoCodeScreen(
                 )
             } else {
                 Text(
-                    "Активировать",
+                    app.lavina.greta.i18n.L.t("Активировать"),
                     fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     color = if (canActivate) GretaColors.bg else GretaColors.textDim,
                 )
@@ -338,8 +338,8 @@ fun PromoCodeScreen(
 
         // ── ДИСКЛЕЙМЕР ──
         Text(
-            "Токены — внутренняя условная единица приложения. " +
-                "Не являются денежными средствами или финансовым инструментом.",
+            app.lavina.greta.i18n.L.t("Токены — внутренняя условная единица приложения. ") +
+                app.lavina.greta.i18n.L.t("Не являются денежными средствами или финансовым инструментом."),
             fontSize = 10.sp, color = GretaColors.textDim, lineHeight = 14.sp,
         )
     }
@@ -347,11 +347,11 @@ fun PromoCodeScreen(
 
 /** Понятные сообщения об ошибках на русском. */
 private fun promoErrorRu(code: String): String = when (code) {
-    "code_not_found" -> "Код не найден. Проверьте правильность ввода."
-    "code_used" -> "Этот код уже использован. Если вы его не активировали — напишите нам: llc-kvantt@yandex.ru"
-    "code_expired" -> "Срок действия кода истёк. Напишите нам: llc-kvantt@yandex.ru"
-    "rate_limit" -> "Слишком много попыток. Попробуйте через час."
-    else -> "Ошибка активации. Попробуйте позже или напишите нам."
+    "code_not_found" -> app.lavina.greta.i18n.L.t("Код не найден. Проверьте правильность ввода.")
+    "code_used" -> app.lavina.greta.i18n.L.t("Этот код уже использован. Если вы его не активировали — напишите нам: llc-kvantt@yandex.ru")
+    "code_expired" -> app.lavina.greta.i18n.L.t("Срок действия кода истёк. Напишите нам: llc-kvantt@yandex.ru")
+    "rate_limit" -> app.lavina.greta.i18n.L.t("Слишком много попыток. Попробуйте через час.")
+    else -> app.lavina.greta.i18n.L.t("Ошибка активации. Попробуйте позже или напишите нам.")
 }
 
 private fun formatPromoThousands(v: Long): String =

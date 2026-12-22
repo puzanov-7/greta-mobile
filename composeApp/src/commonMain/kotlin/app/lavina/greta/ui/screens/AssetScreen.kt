@@ -214,7 +214,7 @@ fun AssetScreen(
         }
 
         if (cFinal == null && s == null && cached == null) {
-            error = "Нет связи с сервером"
+            error = app.lavina.greta.i18n.L.t("Нет связи с сервером")
         } else {
             error = null
         }
@@ -335,11 +335,11 @@ fun AssetScreen(
             if (_lp != null) {
                 livePrice = _lp
                 app.lavina.greta.data.GretaLog.info(
-                    "live: $symbol цена=${_lp.price} tf=$timeframe tick=$ticks"
+                    app.lavina.greta.i18n.L.t("live: $symbol цена=${_lp.price} tf=$timeframe tick=$ticks")
                 )
             } else {
                 app.lavina.greta.data.GretaLog.info(
-                    "live: $symbol цена=null tf=$timeframe tick=$ticks"
+                    app.lavina.greta.i18n.L.t("live: $symbol цена=null tf=$timeframe tick=$ticks")
                 )
             }
             // свечи перечитываем каждые 6 тиков (30 секунд)
@@ -446,7 +446,7 @@ fun AssetScreen(
                 modifier = if (isLandscape) Modifier.size(32.dp) else Modifier,
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Назад", tint = GretaColors.text,
+                    contentDescription = app.lavina.greta.i18n.L.t("Назад"), tint = GretaColors.text,
                     modifier = if (isLandscape) Modifier.size(18.dp) else Modifier)
             }
             Text(symbol,
@@ -464,7 +464,7 @@ fun AssetScreen(
                 modifier = if (isLandscape) Modifier.size(32.dp) else Modifier,
             ) {
                 Icon(Icons.Filled.Refresh,
-                    contentDescription = "Обновить",
+                    contentDescription = app.lavina.greta.i18n.L.t("Обновить"),
                     tint = GretaColors.accent,
                     modifier = Modifier.size(if (isLandscape) 16.dp else 19.dp))
             }
@@ -481,10 +481,10 @@ fun AssetScreen(
             // Пары (ключ, подпись). Отключённые вкладки физически
             // отсутствуют — открыть их нельзя.
             val names = buildList {
-                if (tabAccess.market) add("market" to "Рынок")
-                if (tabAccess.sentiment) add("sentiment" to "Сентимент")
-                if (tabAccess.digest) add("digest" to "Дайджест")
-                add("models" to "Модели")   // всегда доступна (бесплатно)
+                if (tabAccess.market) add("market" to app.lavina.greta.i18n.L.t("Рынок"))
+                if (tabAccess.sentiment) add("sentiment" to app.lavina.greta.i18n.L.t("Сентимент"))
+                if (tabAccess.digest) add("digest" to app.lavina.greta.i18n.L.t("Дайджест"))
+                add("models" to app.lavina.greta.i18n.L.t("Модели"))   // всегда доступна (бесплатно)
             }
             names.forEach { (key, label) ->
                 val on = tab == key
@@ -524,7 +524,7 @@ fun AssetScreen(
         // ── содержимое ──
         Box(Modifier.fillMaxSize()) {
             when {
-                loading -> CenteredLoader("Загружаю с сервера…")
+                loading -> CenteredLoader(app.lavina.greta.i18n.L.t("Загружаю с сервера…"))
                 error != null -> CenteredError(error!!) {
                     loading = true
                     scope.launch { loadAll() }
@@ -534,7 +534,7 @@ fun AssetScreen(
                     // Если вкладка отключена в Токены → Доступ,
                     // показываем экран блокировки, НЕ MarketTab.
                     "market" -> if (!tabAccess.market)
-                        LockedTab("Рынок") { onOpenTokens() }
+                        LockedTab(app.lavina.greta.i18n.L.t("Рынок")) { onOpenTokens() }
                     else MarketTab(
                         c = chart,
                         isStale = offlineAt != null,
@@ -569,16 +569,16 @@ fun AssetScreen(
                         symbol = symbol,
                     )
                     "sentiment" -> if (!tabAccess.sentiment)
-                        LockedTab("Сентимент") { onOpenTokens() }
+                        LockedTab(app.lavina.greta.i18n.L.t("Сентимент")) { onOpenTokens() }
                     else SentimentTab(sentiment, localNews = localNews)
                     "digest" -> if (!tabAccess.digest)
-                        LockedTab("Дайджест") { onOpenTokens() }
+                        LockedTab(app.lavina.greta.i18n.L.t("Дайджест")) { onOpenTokens() }
                     else DigestTab(digest, chart?.upcoming ?: emptyList())
                     "models" -> app.lavina.greta.ui.screens.SingularityScreen(
                         api = api!!,
                         symbol = symbol,
                     )
-                    else -> CenteredHint("Раздел недоступен")
+                    else -> CenteredHint(app.lavina.greta.i18n.L.t("Раздел недоступен"))
                 }
             }
         }
@@ -642,7 +642,7 @@ private fun MarketTab(
     val candlesForChart = if (liveCandles.isNotEmpty()) liveCandles
                           else (c?.candles ?: emptyList())
     if (candlesForChart.isEmpty()) {
-        CenteredHint("График недоступен")
+        CenteredHint(app.lavina.greta.i18n.L.t("График недоступен"))
         return
     }
 
@@ -733,7 +733,7 @@ private fun MarketTab(
                             Text("L ${fmt(live.low24)}", color = GretaColors.textDim, fontSize = 9.5.sp)
                         }
                         Spacer(Modifier.height(2.dp))
-                        Text("Объём ${fmtVol(live.volume24)}",
+                        Text(app.lavina.greta.i18n.L.t("Объём ${fmtVol(live.volume24)}"),
                             color = GretaColors.textDim, fontSize = 9.5.sp)
                     }
                 }
@@ -813,10 +813,15 @@ private fun MarketTab(
             onZoomOut = { sendNav(app.lavina.greta.ui.components.NavCommand.ZoomOut) },
             onReset = { onResetView() },
             // ── РАСШИРЕНИЕ СЕТКИ (09.12.2026) ───────────────
-            onExtendFuture = { futureExt = (futureExt * 1.6f).coerceAtMost(200f) },
-            onShrinkFuture = { futureExt = (futureExt / 1.6f).coerceAtLeast(0.1f) },
-            onScaleYOut = { yScale = (yScale * 1.3f).coerceAtMost(30f) },
-            onScaleYIn = { yScale = (yScale / 1.3f).coerceAtLeast(0.1f) },
+            // #E-265: РАСШИРЕНЫ ДИАПАЗОНЫ кнопок управления графиком.
+            // futureExt (будущее вправо): 0.1 … 500 (было 200) — можно
+            //   уходить далеко в будущее (горизонт недели/месяца).
+            // yScale (вертикаль): 0.05 … 100 (было 0.1…30) — сильнее
+            //   «раздвинуть» или «сжать» диапазон цен.
+            onExtendFuture = { futureExt = (futureExt * 1.6f).coerceAtMost(500f) },
+            onShrinkFuture = { futureExt = (futureExt / 1.6f).coerceAtLeast(0.05f) },
+            onScaleYOut = { yScale = (yScale * 1.3f).coerceAtMost(100f) },
+            onScaleYIn = { yScale = (yScale / 1.3f).coerceAtLeast(0.05f) },
             onResetGrid = { futureExt = 1.0f; yScale = 1.0f },
             futureExt = futureExt,
             yScale = yScale,
@@ -827,8 +832,14 @@ private fun MarketTab(
         // Показываем короткий/средний/недельный/месячный
         // прогнозы отдельными бейджами с типом сигнала.
         // В LANDSCAPE карточки скрыты — место отдано графику
+        // #E-262: сервер /api/mobile/chart/{symbol} пока не отдаёт поле `mtf`
+        // (данные есть в `upcoming` — те же сигналы из breakout_anchor по
+        // масштабам short/mid/long/macro). Пока берём mtf, если пришёл,
+        // иначе — upcoming (те же поля: scale/kind/direction/confidence/
+        // progress_pct). Как только сервер начнёт отдавать mtf — предпочтение
+        // ему (takeIf).
         if (!isLandscape) app.lavina.greta.ui.components.MtfSignalsRow(
-            signals = c?.mtf ?: emptyList(),
+            signals = c?.mtf?.takeIf { it.isNotEmpty() } ?: (c?.upcoming ?: emptyList()),
             selectedScale = selectedScale,
             onSelect = { sc ->
                 selectedScale = sc
@@ -836,10 +847,10 @@ private fun MarketTab(
                     trendLine = null
                 } else {
                     trendScope.launch {
-                        app.lavina.greta.data.GretaLog.info("trend: запрос $symbol/$sc")
+                        app.lavina.greta.data.GretaLog.info(app.lavina.greta.i18n.L.t("trend: запрос $symbol/$sc"))
                         val tl = api.trendLine(symbol, sc)
                         app.lavina.greta.data.GretaLog.info(
-                            "trend: ответ ok=${tl?.ok} x=${tl?.x?.size} y=${tl?.y?.size}"
+                            app.lavina.greta.i18n.L.t("trend: ответ ok=${tl?.ok} x=${tl?.x?.size} y=${tl?.y?.size}")
                         )
                         trendLine = tl
                     }
@@ -859,7 +870,7 @@ private fun MarketTab(
                         .background(GretaColors.warn.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
-                    Text("данные из кэша", color = GretaColors.warn, fontSize = 9.sp)
+                    Text(app.lavina.greta.i18n.L.t("данные из кэша"), color = GretaColors.warn, fontSize = 9.sp)
                 }
             }
         }
@@ -876,13 +887,13 @@ private fun MarketTab(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (showInd) "Скрыть индикаторы" else "Показать индикаторы",
+                    if (showInd) app.lavina.greta.i18n.L.t("Скрыть индикаторы") else app.lavina.greta.i18n.L.t("Показать индикаторы"),
                     color = GretaColors.accent,
                     fontSize = 10.5.sp,
                     modifier = Modifier.clickable { showInd = !showInd },
                 )
                 Spacer(Modifier.weight(1f))
-                Text("Объём · MACD · RSI", color = GretaColors.textDim, fontSize = 9.sp)
+                Text(app.lavina.greta.i18n.L.t("Объём · MACD · RSI"), color = GretaColors.textDim, fontSize = 9.sp)
             }
             if (showInd) {
                 // ── АВТОМАСШТАБ ИНДИКАТОРОВ (11.12.2026) ──────
@@ -923,10 +934,10 @@ private fun MarketTab(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            LegendDot(GretaColors.price, "Цена")
-            LegendDot(GretaColors.forecast, "Прогноз")
-            LegendDot(GretaColors.markUp, "Пробой ▲")
-            LegendDot(GretaColors.markDown, "Пробой ▼")
+            LegendDot(GretaColors.price, app.lavina.greta.i18n.L.t("Цена"))
+            LegendDot(GretaColors.forecast, app.lavina.greta.i18n.L.t("Прогноз"))
+            LegendDot(GretaColors.markUp, app.lavina.greta.i18n.L.t("Пробой ▲"))
+            LegendDot(GretaColors.markDown, app.lavina.greta.i18n.L.t("Пробой ▼"))
         }
     }
 }
@@ -940,9 +951,18 @@ private fun SentimentTab(
     localNews: List<app.lavina.greta.data.NewsCache.Entry> = emptyList(),
 ) {
     if (s == null) {
-        CenteredHint("Сентимент недоступен")
+        CenteredHint(app.lavina.greta.i18n.L.t("Сентимент недоступен"))
         return
     }
+    // #E-272: КЛИКАБЕЛЬНЫЕ НОВОСТИ → модальное окно с переводом.
+    // Закрывается по клику в ЛЮБОЙ другой области (dismissRequest).
+    var selectedNews by remember {
+        mutableStateOf<app.lavina.greta.data.NewsItem?>(null)
+    }
+    selectedNews?.let { n ->
+        SentimentNewsModal(n) { selectedNews = null }
+    }
+
     Column(Modifier.fillMaxSize()) {
         SentimentChart(
             points = s.points,
@@ -951,7 +971,7 @@ private fun SentimentTab(
         )
         Divider(color = GretaColors.border.copy(alpha = 0.4f))
         Text(
-            "Новости (${s.news.size})",
+            app.lavina.greta.i18n.L.t("Новости (${s.news.size})"),
             color = GretaColors.text,
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
@@ -966,30 +986,47 @@ private fun SentimentTab(
                 Card(
                     colors = CardDefaults.cardColors(containerColor = GretaColors.surface),
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // #E-272: кнопка-новость → открыть перевод
+                        .clickable { selectedNews = n },
                 ) {
+                    // #E-273: ТАБЛИЦА КАК НА САЙТЕ —
+                    //   ЗАГОЛОВОК (перевод) · ИСТОЧНИК · КОГДА · СЕНТИМЕНТ.
+                    // Раньше балла сентимента не было (не совпадало с сайтом).
                     Column(Modifier.padding(9.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val col = when {
-                                n.score > 0.15 -> GretaColors.sentimentPos
-                                n.score < -0.15 -> GretaColors.sentimentNeg
-                                else -> GretaColors.textDim
-                            }
-                            Box(Modifier.size(6.dp).background(col, RoundedCornerShape(50)))
-                            Spacer(Modifier.width(6.dp))
-                            Text(n.source.ifBlank { "новости" },
-                                color = GretaColors.textDim, fontSize = 10.sp)
-                            Spacer(Modifier.weight(1f))
-                            if (n.t > 0) {
-                                Text(formatTsShort(n.t),
-                                    color = GretaColors.textDim, fontSize = 10.sp)
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(n.displayTitle,
+                        // #E-274: в СПИСКЕ — ОРИГИНАЛ (как на сайте);
+                        // перевод на русский — только в модальном окне.
+                        Text(n.title.ifBlank { n.titleRu },
                             color = GretaColors.text,
                             fontSize = 12.sp,
                             lineHeight = 16.sp)
+                        Spacer(Modifier.height(5.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(n.source.ifBlank { app.lavina.greta.i18n.L.t("новости") },
+                                color = GretaColors.textDim, fontSize = 10.sp)
+                            if (n.t > 0) {
+                                Spacer(Modifier.width(6.dp))
+                                Text("·", color = GretaColors.textDim, fontSize = 10.sp)
+                                Spacer(Modifier.width(6.dp))
+                                Text(formatTsShort(n.t),
+                                    color = GretaColors.textDim, fontSize = 10.sp)
+                            }
+                            Spacer(Modifier.weight(1f))
+                            // СЕНТИМЕНТ с цветом по знаку (как на сайте:
+                            // +0.92 зелёный / -0.67 красный)
+                            val col = when {
+                                n.score > 0.02 -> GretaColors.sentimentPos
+                                n.score < -0.02 -> GretaColors.sentimentNeg
+                                else -> GretaColors.textDim
+                            }
+                            Text(
+                                String.format("%+.2f", n.score),
+                                color = col,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
             }
@@ -1006,7 +1043,7 @@ private fun DigestTab(
     upcoming: List<app.lavina.greta.data.UpcomingBreakout> = emptyList(),
 ) {
     if (d == null) {
-        CenteredHint("Дайджест недоступен")
+        CenteredHint(app.lavina.greta.i18n.L.t("Дайджест недоступен"))
         return
     }
     // ТЕКСТ дайджеста — тот же разбор «почему цена движется так»,
@@ -1081,15 +1118,15 @@ private fun LockedTab(
             Text("🔒", fontSize = 34.sp)
             Spacer(Modifier.height(12.dp))
             Text(
-                "«$title» отключён",
+                app.lavina.greta.i18n.L.t("«$title» отключён"),
                 color = GretaColors.text,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Данные не загружаются, токены не списываются.\n" +
-                    "Включите раздел в настройках доступа.",
+                app.lavina.greta.i18n.L.t("Данные не загружаются, токены не списываются.\n") +
+                    app.lavina.greta.i18n.L.t("Включите раздел в настройках доступа."),
                 color = GretaColors.textDim,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
@@ -1098,7 +1135,7 @@ private fun LockedTab(
             Spacer(Modifier.height(16.dp))
             TextButton(onClick = onGoTokens) {
                 Text(
-                    "Проверить баланс токенов",
+                    app.lavina.greta.i18n.L.t("Проверить баланс токенов"),
                     color = GretaColors.accent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -1122,7 +1159,7 @@ private fun CenteredError(text: String, onRetry: () -> Unit) {
             Text(text, color = GretaColors.err, fontSize = 12.5.sp)
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = onRetry) {
-                Text("Повторить", color = GretaColors.accent, fontSize = 12.sp)
+                Text(app.lavina.greta.i18n.L.t("Повторить"), color = GretaColors.accent, fontSize = 12.sp)
             }
         }
     }
@@ -1141,4 +1178,95 @@ private fun timeframeSeconds(tf: String): Long = when (tf) {
     "4h" -> 14_400L
     "1d" -> 86_400L
     else -> 3_600L
+}
+
+/**
+ * #E-272: МОДАЛЬНОЕ ОКНО НОВОСТИ С ПЕРЕВОДОМ (вкладка «Сентимент»).
+ *
+ * По клику на новость: крупно — перевод на русский (title_ru / displayTitle),
+ * ниже — оригинал (en), источник, балл сентимента (цвет по знаку), время.
+ * Закрывается по клику в ЛЮБОЙ другой области (onDismissRequest у AlertDialog).
+ */
+@Composable
+private fun SentimentNewsModal(
+    n: app.lavina.greta.data.NewsItem,
+    onClose: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = GretaColors.surface,
+        title = {
+            Text(app.lavina.greta.i18n.L.t("Новость"), color = GretaColors.text, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column {
+                // #E-273: модалка ПОЛНОСТЬЮ на русском.
+                // Если перевод есть — показываем ТОЛЬКО перевод (без
+                // английского оригинала). Если перевода ещё нет —
+                // показываем оригинал как единственный заголовок.
+                val hasRu = n.titleRu.isNotBlank()
+                Text(
+                    n.displayTitle,
+                    color = GretaColors.text,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (!hasRu) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        app.lavina.greta.i18n.L.t("Перевод готовится — показан оригинал"),
+                        color = GretaColors.textDim.copy(alpha = 0.6f),
+                        fontSize = 9.5.sp,
+                    )
+                } else if (n.title.isNotBlank() && n.title != n.titleRu) {
+                    // оригинал мелким — под переводом
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        n.title,
+                        color = GretaColors.textDim.copy(alpha = 0.6f),
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val col = when {
+                        n.score > 0.0 -> GretaColors.sentimentPos
+                        n.score < 0.0 -> GretaColors.sentimentNeg
+                        else -> GretaColors.textDim
+                    }
+                    Box(Modifier.size(7.dp).background(col, RoundedCornerShape(50)))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        String.format(app.lavina.greta.i18n.L.t("сентимент %.2f"), n.score),
+                        color = col, fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (n.source.isNotBlank()) {
+                        Spacer(Modifier.width(8.dp))
+                        Text("· ${n.source}", color = GretaColors.textDim,
+                            fontSize = 10.sp)
+                    }
+                    if (n.t > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        Text("· ${formatTsShort(n.t)}", color = GretaColors.textDim,
+                            fontSize = 10.sp)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    app.lavina.greta.i18n.L.t("Нажмите в любом месте вне окна — чтобы закрыть"),
+                    color = GretaColors.textDim.copy(alpha = 0.6f),
+                    fontSize = 9.5.sp,
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onClose) {
+                Text(app.lavina.greta.i18n.L.t("Закрыть"), color = GretaColors.accent)
+            }
+        },
+    )
 }

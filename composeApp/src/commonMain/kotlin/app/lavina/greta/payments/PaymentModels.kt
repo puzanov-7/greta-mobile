@@ -61,10 +61,10 @@ data class BillingProduct(
     companion object {
         /** Стандартные пакеты (синхронизированы с сервером). */
         val DEFAULT = listOf(
-            BillingProduct("tokens_22500",   22_500,   25_000, "Старт",     "22 500 токенов"),
-            BillingProduct("tokens_90000",   90_000,  100_000, "Стандарт",  "90 000 токенов"),
-            BillingProduct("tokens_300000", 300_000,  300_000, "Профи",     "300 000 токенов"),
-            BillingProduct("tokens_1350000",1_350_000,1_125_000, "Бизнес", "1 350 000 токенов"),
+            BillingProduct("tokens_22500",   22_500,   25_000, app.lavina.greta.i18n.L.t("Старт"),     app.lavina.greta.i18n.L.t("22 500 токенов")),
+            BillingProduct("tokens_90000",   90_000,  100_000, app.lavina.greta.i18n.L.t("Стандарт"),  app.lavina.greta.i18n.L.t("90 000 токенов")),
+            BillingProduct("tokens_300000", 300_000,  300_000, app.lavina.greta.i18n.L.t("Профи"),     app.lavina.greta.i18n.L.t("300 000 токенов")),
+            BillingProduct("tokens_1350000",1_350_000,1_125_000, app.lavina.greta.i18n.L.t("Бизнес"), app.lavina.greta.i18n.L.t("1 350 000 токенов")),
         )
     }
 }

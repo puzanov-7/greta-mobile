@@ -153,7 +153,16 @@ fun App(
                     token = g.token,
                     symbols = listOf("BTCUSDT", "XAUUSDT"),
                 )
-                app.lavina.greta.data.GretaLog.info("push: запущен (WS)")
+                app.lavina.greta.data.GretaLog.info(app.lavina.greta.i18n.L.t("push: запущен (WS)"))
+            }
+            // #E-270: ФОНОВЫЕ УВЕДОМЛЕНИЯ О ПРОБОЕ (WorkManager).
+            // Запускаем, если включены в Аккаунте (по умолчанию — да).
+            runCatching {
+                app.lavina.greta.notify.ensureBreakoutNotifyWorker(
+                    token = g.token,
+                    enabled = app.lavina.greta.notify.breakoutNotifyEnabled(),
+                )
+                app.lavina.greta.data.GretaLog.info("notify worker: ok")
             }
             telemetry.startSession(
                 platform = "android",
@@ -275,13 +284,13 @@ fun App(
                         // от android.app.Activity — иначе desktop
                         // таргет не собирается.
                         if (!platformCanInstallApk()) {
-                            updError = "Установка недоступна"; updStage = -1
+                            updError = app.lavina.greta.i18n.L.t("Установка недоступна"); updStage = -1
                             return@TextButton
                         }
                         // Разрешение на установку из этого источника
                         if (!Updater.canInstall()) {
                             Updater.openInstallSettings()
-                            updError = "Разрешите установку приложений из ГРЭТА и нажмите «Обновить» снова"
+                            updError = app.lavina.greta.i18n.L.t("Разрешите установку приложений из ГРЭТА и нажмите «Обновить» снова")
                             updStage = -1
                             return@TextButton
                         }
@@ -291,27 +300,27 @@ fun App(
                             // 1) скачивание (только HTTPS)
                             val bytes = updater.downloadApk(info)
                             if (bytes == null || bytes.isEmpty()) {
-                                updError = "Не удалось скачать обновление"; updStage = -1
+                                updError = app.lavina.greta.i18n.L.t("Не удалось скачать обновление"); updStage = -1
                                 return@launch
                             }
                             updStage = 2
                             // 2) сохранение во внутренний кэш
                             val apkPath = Updater.saveApk(bytes)
                             if (apkPath == null) {
-                                updError = "Не удалось сохранить файл"; updStage = -1
+                                updError = app.lavina.greta.i18n.L.t("Не удалось сохранить файл"); updStage = -1
                                 return@launch
                             }
                             // 3) проверка целостности
                             if (!Updater.verifySha256(apkPath, info.apkSha256)) {
                                 Updater.deleteApk(apkPath)
-                                updError = "Контрольная сумма не совпала — обновление отклонено"
+                                updError = app.lavina.greta.i18n.L.t("Контрольная сумма не совпала — обновление отклонено")
                                 updStage = -1
                                 return@launch
                             }
                             // 4) проверка подписи (тот же сертификат)
                             if (!Updater.verifySignature(apkPath)) {
                                 Updater.deleteApk(apkPath)
-                                updError = "Подпись не совпадает — установка заблокирована"
+                                updError = app.lavina.greta.i18n.L.t("Подпись не совпадает — установка заблокирована")
                                 updStage = -1
                                 return@launch
                             }
@@ -319,44 +328,44 @@ fun App(
                             updStage = 3
                             val ok = Updater.launchInstaller(apkPath)
                             if (!ok) {
-                                updError = "Не удалось запустить установку"; updStage = -1
+                                updError = app.lavina.greta.i18n.L.t("Не удалось запустить установку"); updStage = -1
                             } else {
                                 updateInfo = null; updStage = 0
                             }
                         }
-                    }) { Text("Обновить", color = GretaColors.accent) }
+                    }) { Text(app.lavina.greta.i18n.L.t("Обновить"), color = GretaColors.accent) }
 
                     1 -> TextButton(onClick = {}) {
-                        Text("Скачивание…", color = GretaColors.textDim)
+                        Text(app.lavina.greta.i18n.L.t("Скачивание…"), color = GretaColors.textDim)
                     }
                     2 -> TextButton(onClick = {}) {
-                        Text("Проверка подписи…", color = GretaColors.textDim)
+                        Text(app.lavina.greta.i18n.L.t("Проверка подписи…"), color = GretaColors.textDim)
                     }
                     3 -> TextButton(onClick = {}) {
-                        Text("Установка…", color = GretaColors.textDim)
+                        Text(app.lavina.greta.i18n.L.t("Установка…"), color = GretaColors.textDim)
                     }
                     else -> TextButton(onClick = {
                         updateInfo = null; updError = ""; updStage = 0
-                    }) { Text("Закрыть", color = GretaColors.textDim) }
+                    }) { Text(app.lavina.greta.i18n.L.t("Закрыть"), color = GretaColors.textDim) }
                 }
             },
             dismissButton = {
                 if (updStage == 0) {
                     TextButton(onClick = { updateInfo = null }) {
-                        Text("Позже", color = GretaColors.textDim)
+                        Text(app.lavina.greta.i18n.L.t("Позже"), color = GretaColors.textDim)
                     }
                 }
             },
-            title = { Text("Доступно обновление", color = GretaColors.text) },
+            title = { Text(app.lavina.greta.i18n.L.t("Доступно обновление"), color = GretaColors.text) },
             text = {
                 Column {
                     Text(
-                        "Версия ${info.latestVersion} (сборка ${info.latestBuild})",
+                        app.lavina.greta.i18n.L.t("Версия ${info.latestVersion} (сборка ${info.latestBuild})"),
                         color = GretaColors.text, fontSize = 13.sp,
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Размер: ${updater.prettySize(info.apkSize)}",
+                        app.lavina.greta.i18n.L.t("Размер: ${updater.prettySize(info.apkSize)}"),
                         color = GretaColors.textDim, fontSize = 11.sp,
                     )
                     if (info.changelog.isNotBlank()) {
@@ -411,6 +420,17 @@ fun App(
                 } else {
                     // Главный уровень: вкладки + BottomNav
                     Column(Modifier.fillMaxSize()) {
+                        // #E-270: МИГАЮЩЕЕ ПРЕДУПРЕЖДЕНИЕ О ТОКЕНАХ — было
+                        // «мертво» (TokenGateBanner импортирован, но не
+                        // отрисован → пользователь не понимал, почему
+                        // вкладки пустые). Теперь сверху, на всех экранах.
+                        if (tokenBlocked) {
+                            TokenGateBanner(
+                                onTopUpClick = { tab = AppTab.Tokens },
+                            )
+                        } else if (tokenBalance != null && (tokenBalance ?: 0L) < TokenGate.LOW_THRESHOLD) {
+                            LowTokensHint(balance = tokenBalance ?: 0L)
+                        }
                         Box(Modifier.weight(1f)) {
                             when (tab) {
                                 AppTab.Home -> HomeScreen(

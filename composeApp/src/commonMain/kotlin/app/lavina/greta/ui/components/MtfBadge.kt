@@ -34,10 +34,10 @@ data class MtfStyle(val label: String, val short: String, val color: androidx.co
 
 fun mtfStyle(scale: String, kind: String): MtfStyle {
     val base = when (scale) {
-        "short" -> MtfStyle("12ч", "К", androidx.compose.ui.graphics.Color(0xFF60A5FA))
-        "mid" -> MtfStyle("48ч", "С", androidx.compose.ui.graphics.Color(0xFF34D399))
-        "long" -> MtfStyle("7д", "Н", androidx.compose.ui.graphics.Color(0xFFFBBF24))
-        "macro" -> MtfStyle("30д", "М", androidx.compose.ui.graphics.Color(0xFFA78BFA))
+        "short" -> MtfStyle(app.lavina.greta.i18n.L.t("12ч"), app.lavina.greta.i18n.L.t("К"), androidx.compose.ui.graphics.Color(0xFF60A5FA))
+        "mid" -> MtfStyle(app.lavina.greta.i18n.L.t("48ч"), app.lavina.greta.i18n.L.t("С"), androidx.compose.ui.graphics.Color(0xFF34D399))
+        "long" -> MtfStyle(app.lavina.greta.i18n.L.t("7д"), app.lavina.greta.i18n.L.t("Н"), androidx.compose.ui.graphics.Color(0xFFFBBF24))
+        "macro" -> MtfStyle(app.lavina.greta.i18n.L.t("30д"), app.lavina.greta.i18n.L.t("М"), androidx.compose.ui.graphics.Color(0xFFA78BFA))
         else -> MtfStyle("—", "-", GretaColors.textDim)
     }
     // Тип меняет оттенок: breakout самый яркий, trend приглушённый
@@ -51,9 +51,9 @@ fun mtfStyle(scale: String, kind: String): MtfStyle {
 }
 
 fun kindRu(kind: String): String = when (kind) {
-    "breakout" -> "пробой"
-    "rebound" -> "отскок"
-    "trend" -> "тренд"
+    "breakout" -> app.lavina.greta.i18n.L.t("пробой")
+    "rebound" -> app.lavina.greta.i18n.L.t("отскок")
+    "trend" -> app.lavina.greta.i18n.L.t("тренд")
     else -> ""
 }
 

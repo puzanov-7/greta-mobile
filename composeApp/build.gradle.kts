@@ -9,8 +9,8 @@ plugins {
 }
 
 // ДИНАМИЧЕСКАЯ ВЕРСИЯ (15.12.2026)
-val appVersionName = "3.19.14"
-val appVersionCode = 53
+val appVersionName = "3.19.19"
+val appVersionCode = 58
 
 kotlin {
     androidTarget {
@@ -69,6 +69,8 @@ kotlin {
                 implementation("io.ktor:ktor-client-okhttp:3.0.3")
                 implementation("androidx.activity:activity-compose:1.9.3")
                 implementation("androidx.core:core-ktx:1.13.1")
+                // #E-270: WorkManager — фоновые push-уведомления о пробое
+                implementation("androidx.work:work-runtime-ktx:2.9.1")
                 // In-App Review API (Google Play) — 11.12.2026
                 implementation("com.google.android.play:review:2.0.2")
                 implementation("com.google.android.play:review-ktx:2.0.1")
@@ -109,6 +111,8 @@ android {
         // BuildConfig-константы для различия сборок (11.12.2026)
         buildConfigField("boolean", "SELF_UPDATE_ENABLED", "true")
         buildConfigField("boolean", "TOKEN_PURCHASE_ENABLED", "true")
+        // #E-323: английская сборка (флейвор directEn) — флаг перевода UI
+        buildConfigField("boolean", "FORCE_EN", "false")
     }
 
     // ═══ ДВЕ СБОРКИ (11.12.2026) ═══════════════════════════
@@ -131,6 +135,18 @@ android {
             // RuStore Pay (17.12.2026): console app id + deeplink-схема
             // (deeplinkScheme обязателен для возврата из СБП/SberPay).
             // Console ID — строка из консоли RuStore (НЕ applicationId).
+            buildConfigField("String", "RUSTORE_CONSOLE_APP_ID", "\"app.lavina.greta\"")
+            buildConfigField("String", "RUSTORE_PAY_SCHEME", "\"greta\"")
+        }
+        // #E-323: АНГЛИЙСКАЯ ВЕРСИЯ для GitHub (отдельное приложение `.en`).
+        create("directEn") {
+            dimension = "distribution"
+            applicationIdSuffix = ".en"
+            versionNameSuffix = "-en"
+            buildConfigField("boolean", "SELF_UPDATE_ENABLED", "true")
+            buildConfigField("boolean", "TOKEN_PURCHASE_ENABLED", "true")
+            buildConfigField("boolean", "FORCE_EN", "true")
+            buildConfigField("String", "PAYMENT_PROVIDER", "\"external\"")
             buildConfigField("String", "RUSTORE_CONSOLE_APP_ID", "\"app.lavina.greta\"")
             buildConfigField("String", "RUSTORE_PAY_SCHEME", "\"greta\"")
         }

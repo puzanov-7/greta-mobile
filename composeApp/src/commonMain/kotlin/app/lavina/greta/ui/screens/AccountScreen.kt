@@ -29,6 +29,9 @@ import app.lavina.greta.ui.components.GretaMark
 import app.lavina.greta.ui.components.LegalFooter
 import app.lavina.greta.ui.components.WatermarkBadge
 import app.lavina.greta.ui.theme.GretaColors
+import app.lavina.greta.notify.breakoutNotifyEnabled
+import app.lavina.greta.notify.setBreakoutNotifyEnabled
+import app.lavina.greta.notify.ensureBreakoutNotifyWorker
 
 /**
  * Экран «Аккаунт» — сведения об устройстве и правовая информация.
@@ -72,7 +75,7 @@ fun AccountScreen(
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
-                            if (guestName.isNotBlank()) guestName else "Гостевой профиль",
+                            if (guestName.isNotBlank()) guestName else app.lavina.greta.i18n.L.t("Гостевой профиль"),
                             color = GretaColors.text, fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -87,9 +90,9 @@ fun AccountScreen(
                     WatermarkBadge()
                 }
                 Spacer(Modifier.height(12.dp))
-                InfoRow("Устройство", deviceModel.ifBlank { "Android" })
-                InfoRow("Версия", appVersion)
-                InfoRow("Баланс", "%,d токенов".format(wallet?.balance ?: 0L))
+                InfoRow(app.lavina.greta.i18n.L.t("Устройство"), deviceModel.ifBlank { "Android" })
+                InfoRow(app.lavina.greta.i18n.L.t("Версия"), appVersion)
+                InfoRow(app.lavina.greta.i18n.L.t("Баланс"), app.lavina.greta.i18n.L.t("%,d токенов").format(wallet?.balance ?: 0L))
             }
         }
 
@@ -101,14 +104,14 @@ fun AccountScreen(
                     .background(GretaColors.surface, RoundedCornerShape(12.dp))
                     .padding(14.dp)
             ) {
-                Text("О ПРОГРАММЕ",
+                Text(app.lavina.greta.i18n.L.t("О ПРОГРАММЕ"),
                     color = GretaColors.textDim, fontSize = 10.sp,
                     letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "ГРЭТА Mobile — мобильный клиент аналитической платформы ГРЭТА. " +
-                        "Собственные графики рынка и сентимента, живой дайджест. " +
-                        "Прогнозные модели работают на сервере — в приложении их нет.",
+                    app.lavina.greta.i18n.L.t("ГРЭТА Mobile — мобильный клиент аналитической платформы ГРЭТА. ") +
+                        app.lavina.greta.i18n.L.t("Собственные графики рынка и сентимента, живой дайджест. ") +
+                        app.lavina.greta.i18n.L.t("Прогнозные модели работают на сервере — в приложении их нет."),
                     color = GretaColors.text, fontSize = 12.sp, lineHeight = 17.sp,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -128,13 +131,46 @@ fun AccountScreen(
                         // Одна кнопка — платформа ГРЭТА.
                         // Ссылку на квантъ.рф убрали: пользователь
                         // приложения уже «на сайте» компании.
-                        SiteLink("ГРЭТА сайт", "https://gsign.duckdns.org/")
+                        SiteLink(app.lavina.greta.i18n.L.t("ГРЭТА сайт"), "https://gsign.duckdns.org/")
                     }
                 }
             }
         }
 
         // ── Инструкция пользователя ──
+        // ── #E-270: ПЕРЕКЛЮЧАТЕЛЬ УВЕДОМЛЕНИЙ О ПРОБОЕ ────────────
+        item {
+            var notifyOn by remember { mutableStateOf(breakoutNotifyEnabled()) }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(GretaColors.surface, RoundedCornerShape(12.dp))
+                    .padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            app.lavina.greta.i18n.L.t("Уведомления о пробое"),
+                            color = GretaColors.text, fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            app.lavina.greta.i18n.L.t("Push, когда цена подходит к пробою уровня"),
+                            color = GretaColors.textDim, fontSize = 11.sp,
+                        )
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = notifyOn,
+                        onCheckedChange = { v ->
+                            notifyOn = v
+                            setBreakoutNotifyEnabled(v)
+                            ensureBreakoutNotifyWorker("", v)
+                        },
+                    )
+                }
+            }
+        }
+
         item {
             Box(
                 Modifier
@@ -145,7 +181,7 @@ fun AccountScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Инструкция пользователя",
+                        app.lavina.greta.i18n.L.t("Инструкция пользователя"),
                         color = GretaColors.accent, fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -188,7 +224,7 @@ fun AccountScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Оценить приложение",
+                        app.lavina.greta.i18n.L.t("Оценить приложение"),
                         color = GretaColors.warn, fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -206,7 +242,7 @@ fun AccountScreen(
                     .background(GretaColors.surface, RoundedCornerShape(12.dp))
                     .padding(14.dp)
             ) {
-                Text("ПРОПРИЕТАРНАЯ ЛИЦЕНЗИЯ",
+                Text(app.lavina.greta.i18n.L.t("ПРОПРИЕТАРНАЯ ЛИЦЕНЗИЯ"),
                     color = GretaColors.warn, fontSize = 10.sp,
                     letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
@@ -271,12 +307,12 @@ private fun InstructionsDialog(onClose: () -> Unit) {
         onDismissRequest = onClose,
         confirmButton = {
             TextButton(onClick = onClose) {
-                Text("Понятно", color = GretaColors.accent)
+                Text(app.lavina.greta.i18n.L.t("Понятно"), color = GretaColors.accent)
             }
         },
         title = {
             Text(
-                "Инструкция пользователя",
+                app.lavina.greta.i18n.L.t("Инструкция пользователя"),
                 color = GretaColors.text, fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
             )

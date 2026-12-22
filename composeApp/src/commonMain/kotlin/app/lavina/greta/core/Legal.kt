@@ -22,21 +22,21 @@ package app.lavina.greta.core
 object Legal {
 
     /** Владелец прав. */
-    const val COPYRIGHT_HOLDER = "ООО «КВАНТЪ» (LLC \"KVANTT\")"
+    val COPYRIGHT_HOLDER: String get() = app.lavina.greta.i18n.L.t("ООО «КВАНТЪ» (LLC \"KVANTT\")")
 
     /** Год и формула копирайта. */
-    const val COPYRIGHT_LINE = "© 2026 ООО «КВАНТЪ» · ИНН 5024262519 · ОГРН 1265000044748"
+    val COPYRIGHT_LINE: String get() = app.lavina.greta.i18n.L.t("© 2026 ООО «КВАНТЪ» · ИНН 5024262519 · ОГРН 1265000044748")
 
     /** Контакт правообладателя. */
     const val CONTACT = "llc-kvantt@yandex.ru"
 
     /** Короткая пометка собственности для футера. */
-    const val PROPRIETARY_SHORT = "Проприетарное ПО · KVANTT LLC"
+    val PROPRIETARY_SHORT: String get() = app.lavina.greta.i18n.L.t("Проприетарное ПО · KVANTT LLC")
 
     /**
      * Полный текст-предупреждение (экран «О программе»).
      */
-    val LICENSE_TEXT: String = """
+    private val LICENSE_TEXT_RU: String = """
         ПРОПРИЕТАРНАЯ ЛИЦЕНЗИЯ
 
         Программа «ГРЭТА» (GRETA Mobile) является собственностью
@@ -66,6 +66,41 @@ object Legal {
         Контакт: $CONTACT
     """.trimIndent()
 
+    /** #E-323: English license text (international-law wording). */
+    private val LICENSE_TEXT_EN: String = """
+        PROPRIETARY LICENSE
+
+        The "GRETA" program (GRETA Mobile) is the property of
+        $COPYRIGHT_HOLDER and is protected by international
+        copyright and trade-secret law.
+
+        Strictly prohibited:
+          • to decompile, disassemble, modify or otherwise
+            extract the source code;
+          • to distribute, sell, lease or otherwise transfer the
+            application to third parties without written consent
+            of the rights holder;
+          • to use the application to create derivative products
+            or services;
+          • to remove or hide copyright notices.
+
+        Forecasting models, weights and ensemble algorithms are
+        trade secrets (know-how) and reside EXCLUSIVELY on the
+        server. The application receives computation results only.
+
+        Violation entails civil, administrative and criminal
+        liability under applicable law (including the EU Software
+        Directive 2009/24/EC and the US Digital Millennium
+        Copyright Act where applicable).
+
+        Rights holder: $COPYRIGHT_HOLDER
+        Contact: $CONTACT
+    """.trimIndent()
+
+    val LICENSE_TEXT: String
+        get() = if (app.lavina.greta.i18n.L.current == app.lavina.greta.i18n.Strings.Lang.EN)
+            LICENSE_TEXT_EN else LICENSE_TEXT_RU
+
     /**
      * Водяной знак — невидимая метка сборки.
      *
@@ -85,7 +120,7 @@ object Legal {
      * потребителя в полном объёме в момент оплаты, возврату
      * не подлежит.
      */
-    val TOKENS_TERMS: String = """
+    private val TOKENS_TERMS_RU: String = """
         ТОКЕНЫ ПЛАТФОРМЫ И ЦИФРОВОЙ КОНТЕНТ
 
         1. Токен — внутренняя условная единица учёта для доступа
@@ -121,10 +156,45 @@ object Legal {
         принятие настоящих условий (ст. 438 ГК РФ).
     """.trimIndent()
 
+    /** #E-323: English tokens terms (international-law wording). */
+    private val TOKENS_TERMS_EN: String = """
+        PLATFORM TOKENS AND DIGITAL CONTENT
+
+        1. A Token is an internal accounting unit used to access
+        the features of the GRETA Platform. A Token is NOT a means
+        of payment, electronic money, digital currency, a security
+        or a financial instrument; it does not evidence any claim
+        and is not convertible back into money.
+
+        2. Tokens are purchased solely for access to information
+        and analytical digital content.
+
+        3. Digital content is supplied to the User IN FULL at the
+        moment of payment.
+
+        4. Digital content supplied in full at the moment of payment
+        with the User's consent is NON-REFUNDABLE. By paying for
+        Tokens the User consents to immediate supply of digital
+        content and thereby loses the right to withdraw from the
+        service and to a refund.
+
+        5. Any unused Token balance may not be exchanged for money,
+        refunded or transferred to third parties.
+
+        6. Forecast errors or inaccuracies, Platform downtime, or
+        absence of results are NOT grounds for a refund of Tokens
+        and/or money.
+
+        7. Use of the application constitutes full and unconditional
+        acceptance of these terms.
+    """.trimIndent()
+
+    val TOKENS_TERMS: String
+        get() = if (app.lavina.greta.i18n.L.current == app.lavina.greta.i18n.Strings.Lang.EN)
+            TOKENS_TERMS_EN else TOKENS_TERMS_RU
+
     /** Короткая пометка для экрана покупки. */
-    const val TOKENS_NOTICE: String =
-        "Цифровой контент. Возврат средств не предусмотрен " +
-            "(ст. 26.1 Закона «О защите прав потребителей»)."
+    val TOKENS_NOTICE: String get() = app.lavina.greta.i18n.L.t("Цифровой контент. Возврат средств не предусмотрен (ст. 26.1 Закона «О защите прав потребителей»).")
 
     /** Видимый водяной знак для отладки (в релизе не показывается). */
     const val BUILD_TAG = "KMP-3.0.0"

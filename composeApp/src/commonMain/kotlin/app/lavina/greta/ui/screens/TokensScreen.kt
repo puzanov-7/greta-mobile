@@ -71,15 +71,15 @@ fun TokensScreen(
     val byEndpoint = dev?.byEndpoint ?: emptyList()
 
     val ruName = mapOf(
-        "chart" to "График цены",
-        "sentiment" to "Сентимент",
-        "digest" to "Дайджест",
-        "arena" to "Арена моделей",
-        "market" to "Обзор рынка",
-        "news" to "Новости",
-        "forecast_one" to "Один прогноз",
-        "forecasts_all" to "Все прогнозы",
-        "guest_register" to "Бонус за регистрацию",
+        "chart" to app.lavina.greta.i18n.L.t("График цены"),
+        "sentiment" to app.lavina.greta.i18n.L.t("Сентимент"),
+        "digest" to app.lavina.greta.i18n.L.t("Дайджест"),
+        "arena" to app.lavina.greta.i18n.L.t("Арена моделей"),
+        "market" to app.lavina.greta.i18n.L.t("Обзор рынка"),
+        "news" to app.lavina.greta.i18n.L.t("Новости"),
+        "forecast_one" to app.lavina.greta.i18n.L.t("Один прогноз"),
+        "forecasts_all" to app.lavina.greta.i18n.L.t("Все прогнозы"),
+        "guest_register" to app.lavina.greta.i18n.L.t("Бонус за регистрацию"),
     )
 
     LazyColumn(
@@ -99,38 +99,38 @@ fun TokensScreen(
                     .padding(14.dp)
             ) {
                 Text(
-                    "ДОСТУП К ВКЛАДКАМ",
+                    app.lavina.greta.i18n.L.t("ДОСТУП К ВКЛАДКАМ"),
                     color = GretaColors.textDim, fontSize = 10.sp,
                     letterSpacing = 1.sp, fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Отключите ненужное — раздел исчезнет, токены за него " +
-                        "списываться не будут.",
+                    app.lavina.greta.i18n.L.t("Отключите ненужное — раздел исчезнет, токены за него ") +
+                        app.lavina.greta.i18n.L.t("списываться не будут."),
                     color = GretaColors.textDim, fontSize = 10.sp, lineHeight = 14.sp,
                 )
                 Spacer(Modifier.height(10.dp))
 
                 TabAccessRow(
-                    title = "Рынок",
-                    subtitle = "график цены, прогноз, пробои",
+                    title = app.lavina.greta.i18n.L.t("Рынок"),
+                    subtitle = app.lavina.greta.i18n.L.t("график цены, прогноз, пробои"),
                     checked = tabAccess.market,
                 ) { onTabAccess(tabAccess.copy(market = it)) }
                 TabAccessRow(
-                    title = "Сентимент",
-                    subtitle = "новостной фон и разбор новостей",
+                    title = app.lavina.greta.i18n.L.t("Сентимент"),
+                    subtitle = app.lavina.greta.i18n.L.t("новостной фон и разбор новостей"),
                     checked = tabAccess.sentiment,
                 ) { onTabAccess(tabAccess.copy(sentiment = it)) }
                 TabAccessRow(
-                    title = "Дайджест",
-                    subtitle = "текстовый разбор рынка",
+                    title = app.lavina.greta.i18n.L.t("Дайджест"),
+                    subtitle = app.lavina.greta.i18n.L.t("текстовый разбор рынка"),
                     checked = tabAccess.digest,
                 ) { onTabAccess(tabAccess.copy(digest = it)) }
 
                 if (!tabAccess.market) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Вкладка «Рынок» отключена — откройте её, чтобы видеть активы.",
+                        app.lavina.greta.i18n.L.t("Вкладка «Рынок» отключена — откройте её, чтобы видеть активы."),
                         color = GretaColors.warn, fontSize = 10.sp,
                     )
                 }
@@ -145,7 +145,7 @@ fun TokensScreen(
                     .background(GretaColors.surfaceAlt, RoundedCornerShape(14.dp))
                     .padding(16.dp)
             ) {
-                Text("БАЛАНС ТОКЕНОВ",
+                Text(app.lavina.greta.i18n.L.t("БАЛАНС ТОКЕНОВ"),
                     color = GretaColors.textDim, fontSize = 10.sp,
                     letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
@@ -160,7 +160,7 @@ fun TokensScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Потрачено всего: %,d".format(wallet?.totalSpent ?: 0L),
+                    app.lavina.greta.i18n.L.t("Потрачено всего: %,d").format(wallet?.totalSpent ?: 0L),
                     color = GretaColors.textDim, fontSize = 10.5.sp,
                 )
                 Spacer(Modifier.height(14.dp))
@@ -175,7 +175,7 @@ fun TokensScreen(
                     border = BorderStroke(1.dp, GretaColors.accent.copy(alpha = 0.5f)),
                     shape = RoundedCornerShape(10.dp),
                 ) {
-                    Text("🎫 Ввести промокод",
+                    Text(app.lavina.greta.i18n.L.t("🎫 Ввести промокод"),
                         fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(8.dp))
@@ -190,7 +190,7 @@ fun TokensScreen(
                     ),
                     shape = RoundedCornerShape(10.dp),
                 ) {
-                    Text("Купить токены",
+                    Text(app.lavina.greta.i18n.L.t("Купить токены"),
                         fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(
@@ -209,22 +209,22 @@ fun TokensScreen(
                     .background(GretaColors.surface, RoundedCornerShape(12.dp))
                     .padding(14.dp)
             ) {
-                Text("ЭТО УСТРОЙСТВО · 24 Ч",
+                Text(app.lavina.greta.i18n.L.t("ЭТО УСТРОЙСТВО · 24 Ч"),
                     color = GretaColors.textDim, fontSize = 10.sp,
                     letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     BigStat(
-                        label = "Потрачено",
+                        label = app.lavina.greta.i18n.L.t("Потрачено"),
                         value = "%,d".format(dayTokens),
-                        unit = "токенов",
+                        unit = app.lavina.greta.i18n.L.t("токенов"),
                         color = GretaColors.gold,
                         modifier = Modifier.weight(1f),
                     )
                     BigStat(
-                        label = "Запросов",
+                        label = app.lavina.greta.i18n.L.t("Запросов"),
                         value = "%,d".format(dayCalls),
-                        unit = "шт",
+                        unit = app.lavina.greta.i18n.L.t("шт"),
                         color = GretaColors.accent,
                         modifier = Modifier.weight(1f),
                     )
@@ -237,7 +237,7 @@ fun TokensScreen(
                 // Показываем только 3 типа, даже если трат не было
                 // (тогда 0).
                 Spacer(Modifier.height(14.dp))
-                Text("ПО ТИПАМ ЗАПРОСОВ",
+                Text(app.lavina.greta.i18n.L.t("ПО ТИПАМ ЗАПРОСОВ"),
                     color = GretaColors.textDim, fontSize = 9.5.sp,
                     letterSpacing = 1.sp)
                 Spacer(Modifier.height(6.dp))

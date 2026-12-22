@@ -140,7 +140,7 @@ fun ArenaModelCard(
             val r = minOf(w, h) * 0.36f
             val vals = model.axes.toList()
             val angles = floatArrayOf(0f, 72f, 144f, 216f, 288f)
-            val names = listOf("Т", "К", "О", "С", "Н")
+            val names = listOf(app.lavina.greta.i18n.L.t("Т"), app.lavina.greta.i18n.L.t("К"), app.lavina.greta.i18n.L.t("О"), app.lavina.greta.i18n.L.t("С"), app.lavina.greta.i18n.L.t("Н"))
 
             // ── ХАОС-РАДИУСЫ (10.12.2026) ────────────────────
             // Точная копия _chaos_r из дашборда:

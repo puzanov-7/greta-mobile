@@ -39,7 +39,7 @@ fun IndicatorsChart(
     val measurer = rememberTextMeasurer()
     if (ind.t.isEmpty()) {
         Box(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
-            Text("Индикаторы недоступны", color = GretaColors.textDim, fontSize = 11.sp)
+            Text(app.lavina.greta.i18n.L.t("Индикаторы недоступны"), color = GretaColors.textDim, fontSize = 11.sp)
         }
         return
     }
@@ -69,7 +69,7 @@ private fun DrawScope.drawVolume(ind: IndicatorsData, measurer: TextMeasurer) {
     val vMax = (ind.volume.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
 
     // подпись
-    val label = measurer.measure("Объём", TextStyle(color = GretaColors.textDim, fontSize = 8.sp))
+    val label = measurer.measure(app.lavina.greta.i18n.L.t("Объём"), TextStyle(color = GretaColors.textDim, fontSize = 8.sp))
     drawText(label, topLeft = Offset(4f, 2f))
 
     val bw = (w / n).coerceIn(0.5f, 8f)

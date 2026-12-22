@@ -76,7 +76,7 @@ fun BuyTokensScreen(
                 Text("←", fontSize = 20.sp, color = GretaColors.accent)
             }
             Text(
-                "Покупка токенов",
+                app.lavina.greta.i18n.L.t("Покупка токенов"),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = GretaColors.text,
@@ -84,7 +84,7 @@ fun BuyTokensScreen(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "Баланс: ${formatThousands(balance)} токенов",
+            app.lavina.greta.i18n.L.t("Баланс: ${formatThousands(balance)} токенов"),
             fontSize = 13.sp,
             color = GretaColors.textDim,
         )
@@ -99,7 +99,7 @@ fun BuyTokensScreen(
 
         if (packages.isEmpty()) {
             Text(
-                "Пакеты временно недоступны",
+                app.lavina.greta.i18n.L.t("Пакеты временно недоступны"),
                 color = GretaColors.textDim, fontSize = 13.sp,
             )
             return@Column
@@ -137,7 +137,7 @@ fun BuyTokensScreen(
                             color = if (isSel) GretaColors.accent else GretaColors.text,
                         )
                         Text(
-                            "${pkg.tokens} токенов",
+                            app.lavina.greta.i18n.L.t("${pkg.tokens} токенов"),
                             fontSize = 12.sp, color = GretaColors.textDim,
                         )
                     }
@@ -182,12 +182,12 @@ fun BuyTokensScreen(
                                 orderId = result.serverToken,
                             )
                             if (ok != null && ok.ok) {
-                                paySuccess = "Оплачено: +${result.tokens} токенов"
+                                paySuccess = app.lavina.greta.i18n.L.t("Оплачено: +${result.tokens} токенов")
                                 onBalance(ok.balance)
                                 payments.acknowledge(result.purchaseId,
                                     app.lavina.greta.data.getCurrentActivity())
                             } else {
-                                payError = ok?.error ?: "Сервер не подтвердил покупку"
+                                payError = ok?.error ?: app.lavina.greta.i18n.L.t("Сервер не подтвердил покупку")
                             }
                         }
                         is app.lavina.greta.payments.PurchaseResult.Cancelled -> {
@@ -216,7 +216,7 @@ fun BuyTokensScreen(
                 )
             } else {
                 Text(
-                    "Оплатить",
+                    app.lavina.greta.i18n.L.t("Оплатить"),
                     fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     color = if (canBuy) GretaColors.bg else GretaColors.textDim,
                 )
@@ -276,7 +276,7 @@ fun BuyTokensScreen(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 Text(
-                    "Платёжная система временно недоступна,\nскоро всё будет работать",
+                    app.lavina.greta.i18n.L.t("Платёжная система временно недоступна,\nскоро всё будет работать"),
                     color = GretaColors.err,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -291,7 +291,7 @@ fun BuyTokensScreen(
             Spacer(Modifier.height(12.dp))
             Text(
                 it, fontSize = 12.sp,
-                color = if (it.startsWith("Оплачено")) GretaColors.ok else GretaColors.err,
+                color = if (it.startsWith(app.lavina.greta.i18n.L.t("Оплачено"))) GretaColors.ok else GretaColors.err,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -308,14 +308,14 @@ fun BuyTokensScreen(
         // «возврат не предусмотрен» — оно противоречило оферте
         // (там возврат описан до момента использования токенов).
         Text(
-            "Токены — внутренняя условная единица для доступа к " +
-                "аналитическим функциям. Не являются денежными " +
-                "средствами или финансовым инструментом.",
+            app.lavina.greta.i18n.L.t("Токены — внутренняя условная единица для доступа к ") +
+                app.lavina.greta.i18n.L.t("аналитическим функциям. Не являются денежными ") +
+                app.lavina.greta.i18n.L.t("средствами или финансовым инструментом."),
             fontSize = 10.sp, color = GretaColors.textDim, lineHeight = 14.sp,
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "Оплачивая пакет, вы принимаете условия публичной оферты.",
+            app.lavina.greta.i18n.L.t("Оплачивая пакет, вы принимаете условия публичной оферты."),
             fontSize = 10.sp, color = GretaColors.textDim, lineHeight = 14.sp,
         )
         Spacer(Modifier.height(6.dp))
@@ -324,7 +324,7 @@ fun BuyTokensScreen(
             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
         ) {
             Text(
-                "Публичная оферта ›",
+                app.lavina.greta.i18n.L.t("Публичная оферта ›"),
                 color = GretaColors.accent,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,

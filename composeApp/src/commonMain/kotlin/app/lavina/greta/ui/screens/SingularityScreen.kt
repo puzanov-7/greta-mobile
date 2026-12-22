@@ -70,12 +70,12 @@ fun SingularityScreen(
                         allModels = r.items
                         error = ""
                     } else if (models.isEmpty()) {
-                        error = "Нет данных"
+                        error = app.lavina.greta.i18n.L.t("Нет данных")
                     }
                 }
                 .onFailure {
                     GretaLog.info("arena: ${it.message}")
-                    if (models.isEmpty()) error = "Нет связи с сервером"
+                    if (models.isEmpty()) error = app.lavina.greta.i18n.L.t("Нет связи с сервером")
                 }
             loading = false
             delay(10_000)
@@ -86,14 +86,14 @@ fun SingularityScreen(
         // Заголовок
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
-                "Карта здоровья",
+                app.lavina.greta.i18n.L.t("Карта здоровья"),
                 color = GretaColors.accent,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                "Процессы внутри ИИ-ансамбля: точность, опыт, стабильность, " +
-                    "надёжность и активность каждой модели.",
+                app.lavina.greta.i18n.L.t("Процессы внутри ИИ-ансамбля: точность, опыт, стабильность, ") +
+                    app.lavina.greta.i18n.L.t("надёжность и активность каждой модели."),
                 color = GretaColors.textDim,
                 fontSize = 10.5.sp,
                 lineHeight = 14.sp,
@@ -113,11 +113,11 @@ fun SingularityScreen(
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     when {
             loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                Text("Загрузка…", color = GretaColors.textDim, fontSize = 12.sp)
+                Text(app.lavina.greta.i18n.L.t("Загрузка…"), color = GretaColors.textDim, fontSize = 12.sp)
             }
             models.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Text(
-                    error.ifBlank { "Нет данных" },
+                    error.ifBlank { app.lavina.greta.i18n.L.t("Нет данных") },
                     color = GretaColors.textDim, fontSize = 12.sp,
                 )
             }
@@ -133,11 +133,11 @@ fun SingularityScreen(
                 //   Бустинг, Сезонность, Статистика, Нейросеть остатков,
                 //   Ансамбль, Оркестратор
                 // Группируем по display — это то, что приходит в API.
-                fun norm(s: String): String = s.lowercase().replace("ё", "е").trim()
+                fun norm(s: String): String = s.lowercase().replace(app.lavina.greta.i18n.L.t("ё"), app.lavina.greta.i18n.L.t("е")).trim()
                 val byModel = models.groupBy { norm(it.display) }
                 val order = listOf(
-                    "бустинг", "сезонность", "статистика",
-                    "нейросеть остатков", "ансамбль", "оркестратор",
+                    app.lavina.greta.i18n.L.t("бустинг"), app.lavina.greta.i18n.L.t("сезонность"), app.lavina.greta.i18n.L.t("статистика"),
+                    app.lavina.greta.i18n.L.t("нейросеть остатков"), app.lavina.greta.i18n.L.t("ансамбль"), app.lavina.greta.i18n.L.t("оркестратор"),
                 )
                 val ordered = buildList {
                     for (m in order) {
@@ -172,7 +172,7 @@ fun SingularityScreen(
                     ) {
                         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(cols) }) {
                             Text(
-                                "${models.size} моделей · ${activeSymbol.removeSuffix("USDT")}",
+                                "${models.size} " + app.lavina.greta.i18n.L.t("моделей") + " · " + activeSymbol.removeSuffix("USDT"),
                                 color = GretaColors.textDim,
                                 fontSize = (9 * scale).sp,
                                 modifier = Modifier.padding(horizontal = 2.dp),
@@ -220,21 +220,21 @@ private fun MultiAssetModelCard(
     fontScale: Float = 1f,
 ) {
     val display = items.firstOrNull()?.display ?: modelKey
-    val isMeta = modelKey in listOf("ансамбль", "оркестратор")
-    val role = if (isMeta) "мета-модель (собирает сигналы)" else "прогнозная модель"
+    val isMeta = modelKey in listOf(app.lavina.greta.i18n.L.t("ансамбль"), app.lavina.greta.i18n.L.t("оркестратор"))
+    val role = if (isMeta) app.lavina.greta.i18n.L.t("мета-модель (собирает сигналы)") else app.lavina.greta.i18n.L.t("прогнозная модель")
     val note = when (modelKey) {
-        "бустинг" -> "Градиентный бустинг. Стабильный эдж, лучшая точность. " +
-            "Здоровая: точность > 55%, опыт > 5 000 наблюдений, стабильность > 0.6."
-        "сезонность" -> "Сезонность и тренд. Хороша на длинных горизонтах. " +
-            "Здоровая: точность > 52%, стабильность > 0.5."
-        "статистика" -> "Базовая статистическая модель — эталон для сравнения. " +
-            "Здоровая: точность > 50%, регулярные обновления."
-        "нейросеть остатков" -> "Нейросеть на остатках. Ловит отклонения. " +
-            "Здоровая: точность > 50%, активность > 0.5."
-        "ансамбль" -> "Коллективное мнение 4 прогнозных моделей. " +
-            "Здоровая: точность выше любой одиночной модели."
-        "оркестратор" -> "Комбинирует сигналы с учётом режима рынка. " +
-            "Здоровая: точность > 55%, стабильность > 0.6."
+        app.lavina.greta.i18n.L.t("бустинг") -> app.lavina.greta.i18n.L.t("Градиентный бустинг. Устойчивое доверие, высокая точность. ") +
+            app.lavina.greta.i18n.L.t("Здоровая: точность > 55%, опыт > 5 000 наблюдений, стабильность > 0.6.")
+        app.lavina.greta.i18n.L.t("сезонность") -> app.lavina.greta.i18n.L.t("Сезонность и тренд. Хороша на длинных горизонтах. ") +
+            app.lavina.greta.i18n.L.t("Здоровая: точность > 52%, стабильность > 0.5.")
+        app.lavina.greta.i18n.L.t("статистика") -> app.lavina.greta.i18n.L.t("Базовая статистическая модель — эталон для сравнения. ") +
+            app.lavina.greta.i18n.L.t("Здоровая: точность > 50%, регулярные обновления.")
+        app.lavina.greta.i18n.L.t("нейросеть остатков") -> app.lavina.greta.i18n.L.t("Нейросеть на остатках. Ловит отклонения. ") +
+            app.lavina.greta.i18n.L.t("Здоровая: точность > 50%, активность > 0.5.")
+        app.lavina.greta.i18n.L.t("ансамбль") -> app.lavina.greta.i18n.L.t("Коллективное мнение 4 прогнозных моделей. ") +
+            app.lavina.greta.i18n.L.t("Здоровая: точность выше любой одиночной модели.")
+        app.lavina.greta.i18n.L.t("оркестратор") -> app.lavina.greta.i18n.L.t("Комбинирует сигналы с учётом режима рынка. ") +
+            app.lavina.greta.i18n.L.t("Здоровая: точность > 55%, стабильность > 0.6.")
         else -> ""
     }
 
@@ -296,7 +296,7 @@ private fun MultiAssetModelCard(
             }
 
             // ── УРОВЕНЬ ДОВЕРИЯ (10.12.2026) ─────────────────
-            // ЗАКАЗЧИК: «оставь просто надпись "уровень доверия"
+            // ЗАКАЗЧИК: «оставь просто надпись «уровень доверия»
             // и процент. Ниже 50% — красный, 50-55% — жёлтый,
             // далее до 100% — по палитре».
             //
@@ -323,7 +323,7 @@ private fun MultiAssetModelCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        "уровень доверия ",
+                        app.lavina.greta.i18n.L.t("уровень доверия "),
                         color = GretaColors.textDim,
                         fontSize = (if (compact) 7f else 8f).sp * fontScale,
                         maxLines = 1,
@@ -375,7 +375,7 @@ private fun AssetSelectorSidebar(
             .padding(vertical = 6.dp, horizontal = 4.dp),
     ) {
         Text(
-            "АКТИВ",
+            app.lavina.greta.i18n.L.t("АКТИВ"),
             color = GretaColors.textDim,
             fontSize = 8.5.sp,
             fontWeight = FontWeight.Bold,
@@ -411,8 +411,8 @@ private fun AssetSelectorSidebar(
                 Text(
                     when {
                         loading && n == 0 -> "…"
-                        n > 0 -> "$n моделей"
-                        else -> "нет"
+                        n > 0 -> app.lavina.greta.i18n.L.t("$n моделей")
+                        else -> app.lavina.greta.i18n.L.t("нет")
                     },
                     color = GretaColors.textDim,
                     fontSize = 8.5.sp,

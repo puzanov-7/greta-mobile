@@ -96,17 +96,17 @@ fun ChartNavBar(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NavBtn("◀", "сдвиг влево", onPanLeft, Modifier.weight(1f), compact = true)
-            NavBtn("▶", "сдвиг вправо", onPanRight, Modifier.weight(1f), compact = true)
-            NavBtn("▲", "сдвиг вверх", onPanUp, Modifier.weight(1f), compact = true)
-            NavBtn("▼", "сдвиг вниз", onPanDown, Modifier.weight(1f), compact = true)
-            NavBtn("⊖", "зум −", onZoomOut, Modifier.weight(1f), compact = true)
-            NavBtn("⊕", "зум +", onZoomIn, Modifier.weight(1f), compact = true)
-            NavBtn("⇕", "масштаб Y", {
+            NavBtn("◀", app.lavina.greta.i18n.L.t("сдвиг влево"), onPanLeft, Modifier.weight(1f), compact = true)
+            NavBtn("▶", app.lavina.greta.i18n.L.t("сдвиг вправо"), onPanRight, Modifier.weight(1f), compact = true)
+            NavBtn("▲", app.lavina.greta.i18n.L.t("сдвиг вверх"), onPanUp, Modifier.weight(1f), compact = true)
+            NavBtn("▼", app.lavina.greta.i18n.L.t("сдвиг вниз"), onPanDown, Modifier.weight(1f), compact = true)
+            NavBtn("⊖", app.lavina.greta.i18n.L.t("зум −"), onZoomOut, Modifier.weight(1f), compact = true)
+            NavBtn("⊕", app.lavina.greta.i18n.L.t("зум +"), onZoomIn, Modifier.weight(1f), compact = true)
+            NavBtn("⇕", app.lavina.greta.i18n.L.t("масштаб Y"), {
                 // Циклическое переключение 1.0 → 1.5 → 2.5 → 1.0
                 onScaleYOut()
             }, Modifier.weight(1f), compact = true)
-            NavBtn("⌂", "сброс", {
+            NavBtn("⌂", app.lavina.greta.i18n.L.t("сброс"), {
                 onReset()
                 onResetGrid()
             }, Modifier.weight(1f), compact = true)
@@ -126,17 +126,17 @@ fun ChartNavBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // ── СДВИГ (стрелки) ─────────────────────────────
-            NavBtn("◀", "сдвиг влево (прошлое)", onPanLeft, Modifier.weight(1f), compact = compact)
-            NavBtn("▶", "сдвиг вправо (будущее)", onPanRight, Modifier.weight(1f), compact = compact)
-            NavBtn("▲", "сдвиг вверх", onPanUp, Modifier.weight(1f), compact = compact)
-            NavBtn("▼", "сдвиг вниз", onPanDown, Modifier.weight(1f), compact = compact)
+            NavBtn("◀", app.lavina.greta.i18n.L.t("сдвиг влево (прошлое)"), onPanLeft, Modifier.weight(1f), compact = compact)
+            NavBtn("▶", app.lavina.greta.i18n.L.t("сдвиг вправо (будущее)"), onPanRight, Modifier.weight(1f), compact = compact)
+            NavBtn("▲", app.lavina.greta.i18n.L.t("сдвиг вверх"), onPanUp, Modifier.weight(1f), compact = compact)
+            NavBtn("▼", app.lavina.greta.i18n.L.t("сдвиг вниз"), onPanDown, Modifier.weight(1f), compact = compact)
             Spacer(Modifier.width(3.dp))
             // ── МАСШТАБ ВРЕМЕНИ (кружки ⊖⊕) ─────────────────
-            NavBtn("⊖", "меньше свечей (зум −)", onZoomOut, Modifier.weight(1f), big = true, compact = compact)
-            NavBtn("⊕", "больше свечей (зум +)", onZoomIn, Modifier.weight(1f), big = true, compact = compact)
+            NavBtn("⊖", app.lavina.greta.i18n.L.t("меньше свечей (зум −)"), onZoomOut, Modifier.weight(1f), big = true, compact = compact)
+            NavBtn("⊕", app.lavina.greta.i18n.L.t("больше свечей (зум +)"), onZoomIn, Modifier.weight(1f), big = true, compact = compact)
             Spacer(Modifier.width(3.dp))
             // ── СБРОС ────────────────────────────────────────
-            NavBtn("⌂", "полный сброс", {
+            NavBtn("⌂", app.lavina.greta.i18n.L.t("полный сброс"), {
                 onReset()
                 onResetGrid()
             }, Modifier.weight(1f), compact = compact)
@@ -152,7 +152,7 @@ fun ChartNavBar(
         ) {
             // Подпись «сетка»
             Text(
-                "сетка",
+                app.lavina.greta.i18n.L.t("сетка"),
                 color = GretaColors.textDim,
                 fontSize = 9.sp,
                 letterSpacing = 0.6.sp,
@@ -160,12 +160,12 @@ fun ChartNavBar(
             // ── МАСШТАБ ЦЕНЫ (⇕⊖ ⇕⊕) ────────────────────────
             // Отдельный значок ⇕ с кружком — не путается
             // с ▲▼ (сдвиг) и ⊖⊕ (время).
-            NavBtn("⇕⊖", "цена: видно меньше", onScaleYIn, Modifier.weight(1f), big = true, compact = compact)
-            NavBtn("⇕⊕", "цена: видно больше", onScaleYOut, Modifier.weight(1f), big = true, compact = compact)
+            NavBtn("⇕⊖", app.lavina.greta.i18n.L.t("цена: видно меньше"), onScaleYIn, Modifier.weight(1f), big = true, compact = compact)
+            NavBtn("⇕⊕", app.lavina.greta.i18n.L.t("цена: видно больше"), onScaleYOut, Modifier.weight(1f), big = true, compact = compact)
             Spacer(Modifier.width(3.dp))
             // ── ПОЛЕ БУДУЩЕГО (↔⊖ ↔⊕) ───────────────────────
-            NavBtn("↔⊖", "сузить поле будущего", onShrinkFuture, Modifier.weight(1f), big = true, compact = compact)
-            NavBtn("↔⊕", "расширить поле будущего",
+            NavBtn("↔⊖", app.lavina.greta.i18n.L.t("сузить поле будущего"), onShrinkFuture, Modifier.weight(1f), big = true, compact = compact)
+            NavBtn("↔⊕", app.lavina.greta.i18n.L.t("расширить поле будущего"),
                    onExtendFuture, Modifier.weight(1f), big = true, compact = compact)
             Spacer(Modifier.width(3.dp))
             // Кнопка сброса УБРАНА из ряда 2 (10.12.2026) —
