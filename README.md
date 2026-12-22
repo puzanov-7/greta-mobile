@@ -1,6 +1,6 @@
 # GRETA Mobile (English)
 
-**GTIN:** app.lavina.greta.en · **version:** 3.19.19-en (build 58)
+**GTIN:** app.lavina.greta.en · **version:** 3.19.20-en (build 59)
 
 English-language build of the GRETA Mobile app — an analytics client for
 market data and ML-based forecasts for gold (XAUUSDT) and Bitcoin (BTCUSDT).
@@ -14,7 +14,7 @@ market data and ML-based forecasts for gold (XAUUSDT) and Bitcoin (BTCUSDT).
 ## Download (English build)
 
 **English APK (pinned to the EN release):**
-https://github.com/puzanov-7/greta-mobile/releases/download/v3.19.19-en/GRETA-EN.apk
+https://github.com/puzanov-7/greta-mobile/releases/download/v3.19.20-en/GRETA-EN.apk
 
 ![QR](docs/qr-en-download.png)
 
